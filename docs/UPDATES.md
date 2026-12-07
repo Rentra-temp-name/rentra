@@ -262,3 +262,7 @@ Append new entries at the bottom only; never edit or delete older entries. The b
 - Match highlighting remains unclassified: inspect the match API response and UI rendering first to decide whether the missing emphasis is backend metadata or frontend styling. Do not change match scoring until diagnosed.
 - Plan a desktop-focused redesign of landlord enlistment while preserving photo upload, exact map pin, readable location label, preferences, draft saving, and publish behavior.
 - Added the detailed sequence and working boundaries to [next work session](next-work-session.md). The user's V1 target is about one week; it is an aspiration, not a delivery estimate.
+
+
+## 2026-12-08: next work session checklist
+- Made tomorrow's order explicit in [next work session](next-work-session.md): fix photo opening, tenant Featured routing, location labels, whole-number formatting, and description placement; then diagnose match highlighting and polish the desktop landlord enlistment flow without regressing the working listing path.

@@ -1,12 +1,24 @@
 # Next Work Session
 
-Updated: 2026-12-08
+Updated: 2026-12-09
 
 ## Current working baseline
 
 - The user manually completed the landlord listing flow and confirmed that the property appeared on the tenant side. This validates the core V1 path: a landlord can create a listing and a tenant can see it. Treat this as a user-observed working baseline, not as an automated end-to-end test.
 - WhatsApp contact opened the intended destination successfully in the user's manual check.
 - The user considers the core landlord-to-tenant listing behavior a good foundation. The next phase is design refinement, usability fixes, and getting the V1 experience ready for real tenants and landlords.
+
+## Tomorrow's work session — 2026-12-09
+
+Start with the five tenant listing-detail issues the user reported:
+
+- Make listing photos open in the gallery/viewer.
+- Find why unrelated tenant Featured content appears and route real landlord listings correctly.
+- Show the saved/geocoded locality name while keeping the exact map coordinates.
+- Format whole-number facts without `.0` and keep fractional values where meaningful.
+- Move landlord-written description text into its intended section, separate from structured facts.
+
+Then inspect the match API response and UI state to classify the missing match highlight as backend data or frontend presentation. After that, improve the desktop landlord enlistment page while preserving the working photo upload, map pin, draft-save, publish, and WhatsApp paths. Recheck the user-observed landlord-to-tenant listing flow as changes land.
 
 ## Follow-ups from the user's review
 

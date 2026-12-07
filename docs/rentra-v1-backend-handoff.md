@@ -40,7 +40,7 @@ Tags: **[PRODUCT]** decided by the owner. **[ENG]** engineering default, changea
 
 All in schema `app`. Names are guidance, constraints are required.
 
-- `profiles(id pk = auth.users.id ON DELETE CASCADE, display_name, whatsapp, deletion_requested_at, created_at)`. Created by upsert on first authenticated request. `whatsapp` is E.164 (+977), validated and stored normalized. Shown publicly on active listings. Clearing it requires confirmation and archives the owner's active non-suspended listings; an active suspended listing blocks clearing. [PRODUCT]
+- `profiles(id pk = auth.users.id ON DELETE CASCADE, display_name, whatsapp, active_role, avatar_url, deletion_requested_at, created_at)`. Created by upsert on first authenticated request. `active_role` is nullable `tenant|landlord`, chosen during role onboarding and stored in the profile. Google OAuth `picture` is copied into `avatar_url` when it is an HTTPS `googleusercontent.com` URL; it is null if Google has no photo. `whatsapp` is E.164 (+977), validated and stored normalized. Contact details and role/avatar are returned publicly only through listing views for active, unsuspended listings. Clearing WhatsApp requires confirmation and archives the owner's active non-suspended listings; an active suspended listing blocks clearing. [PRODUCT]
 - Onboarding captures two locations for the tenant: current location and search location. Search location is the primary location for matching. If both are the same, that is fine. Store only a coarse area for each, never precise coordinates. The search area is stored as a point with a radius (default 30 km, tenant can adjust). The point is rounded to a coarse grid before storage, never the exact location. A listing's point must fall inside the search circle. [PRODUCT]
 - Registry: `attributes(id, key, type yes_no|single|multi, is_active, required_at_publish)`, `attribute_options(id, attribute_id, label, is_exclusive, is_active)`. FKs `ON DELETE RESTRICT`. Never delete, only `is_active=false`. Options are a fixed list that only the owner adds to. Landlords cannot create options. Seed in section 16.
 - `listings(id, owner_id FK profiles CASCADE, title, rent_amount numeric(12,2), point geography(Point,4326), status, archived_from_status, archived_at, status_changed_at, suspended_at, suspended_by, suspended_reason, version int, created_at, updated_at)`. Rent is stored here only, not in `listing_numeric`. CHECK: rent is positive; point is inside Nepal bounding box and not NaN. The bounding box also includes parts of India and Tibet, accepted for V1. Exact pin is public for every listing. [PRODUCT]
@@ -83,7 +83,7 @@ Statuses: `draft, active, rented, sold_out, unavailable, archived`. No `deleted`
 
 - `PUT /me/requirements` fully replaces the tenant requirements. Strict Pydantic rejects unknown fields; registry validation accepts active attributes/options only. Limit: 20 writes per minute per user.
 - Every selected option row is a separate check, including each multi-choice must. Missing listing answers fail that check. An `is_exclusive` option on the listing satisfies every pick for that attribute.
-- Numeric requirement direction is fixed in code: rent is an upper bound from `listings.rent_amount`; bedrooms, bathrooms_total, size_value (sq ft), and max_people are tenant minima, with listing `max_people` required to be at least the tenant group size. Tenant household type is not stored.
+- Numeric requirement direction is fixed in code: rent is an upper bound from `listings.rent_amount`; bedrooms, bathrooms_total, size_value (sq ft), and max_people are tenant minima, with listing `max_people` required to be at least the tenant group size. Tenant household type is saved separately in `app.tenant_preferences`; connecting that preference object and the other dialog selections to listing-side preferences remains a follow-up matching change.
 - Eligible listings are public-visible (`active`, not suspended), not owned by the caller, and inside the tenant search circle.
 - One SQL query computes every match; never score in Python. Score is must rows met / must rows total. Every must met is perfect. If there are no musts, use the same fraction over nice rows. If there are no requirements, return the daily md5 explore feed, keyset paginated, with a nudge flag.
 - Ordering: score desc, then nices met desc only when musts exist, rent asc, distance asc, created_at desc, id. Perfect is uncapped; ranked is capped at 100. Every ranked result includes named misses.
@@ -99,11 +99,12 @@ Errors use stable codes where defined. Direct JSON responses return `{code, mess
 | `GET /profiles/{profile_id}` | none | public profile response contains only `display_name` and `whatsapp`; query runs as `rentra_api` with the target profile scoped through RLS |
 | `GET /areas`, `GET /registry` | none | `/areas` returns an empty collection until an area table exists. |
 | `GET /listings` | none | keyset, page max 50, includes phone and point, same as detail |
-| `GET /listings/{id}` | none | full detail, includes public profile `display_name`, phone, and point. Returns `photos` ordered by position; each item has `id`, `position`, `width`, `height`, `original_url`, and `thumb_url`; `numeric` maps listing numeric keys to values and `answers` maps attribute keys to ordered option labels. Frontend card slugs ending in the listing UUID are accepted. |
+| `GET /listings/{id}` | none | full detail, includes public profile `display_name`, phone, current `active_role`, Google `avatar_url`, exact point, and `location_label` resolved from Google Geocoding when `google_maps_key` is configured. Returns `photos` ordered by position; each item has `id`, `position`, `width`, `height`, `original_url`, and `thumb_url`; `numeric` maps listing numeric keys to values and `answers` maps attribute keys to ordered option labels. It also returns `floor_positions`, `extras_text`, and `rooftop_access`. Frontend card slugs ending in the listing UUID are accepted. Public role/avatar are exposed only for a profile with an active, unsuspended listing through `app.get_public_profile`. |
 | `GET /map?bbox=&zoom=` | none | bbox and zoom required. Returns server-side clusters at low zoom and individual points at high zoom. Each cluster returns count and centroid. Individual points return id, lat, lng, rent only. Response is capped. [ENG] |
-| `GET/PUT /me`, `DELETE /me` | user | delete needs `{confirm:true}`. `DELETE /me` returns 409 `ACCOUNT_HAS_SUSPENDED_LISTING` while a suspended listing exists, and 202 `deletion_pending` if the Auth API fails (the worker sweep retries). `PUT /me` with `whatsapp:null` or an empty string clears it; the API first returns `WHATSAPP_CLEAR_ARCHIVES_LISTINGS` with the active non-suspended listing count, then requires `{confirm:true}` to archive those listings and clear the number. |
+| `GET/PUT /me`, `DELETE /me` | user | `GET/PUT` include `active_role` and `avatar_url`; the Google OAuth callback syncs the allowed Google picture URL. Delete needs `{confirm:true}`. `DELETE /me` returns 409 `ACCOUNT_HAS_SUSPENDED_LISTING` while a suspended listing exists, and 202 `deletion_pending` if the Auth API fails (the worker sweep retries). `PUT /me` with `whatsapp:null` or an empty string clears it; the API first returns `WHATSAPP_CLEAR_ARCHIVES_LISTINGS` with the active non-suspended listing count, then requires `{confirm:true}` to archive those listings and clear the number. |
+| `GET/PUT /me/preferences` | user | Returns or replaces this user's tenant preference option selections. Groups/options and single-select/exclusive rules are validated; values are stored in the private `app.tenant_preferences` table under a per-profile primary key. This endpoint does not alter matching requirements. |
 | `PUT /me/requirements`, `GET /matches` | user | Full replacement; active-registry validation, 20 writes/minute. Matches are one SQL query; perfect uncapped, ranked capped at 100, and empty requirements use keyset-paginated explore feed with nudge flag. |
-| `POST/DELETE /listings/{id}/save`, `GET /me/saved` | user |  |
+| `GET/POST/DELETE /listings/{id}/save`, `GET /me/saved` | user | GET returns whether the current user has saved the listing; POST saves and DELETE removes it. `app.saved_listings` already exists with per-user RLS. |
 | `POST /listings/{id}/connect`, `GET /me/connections` | user | see section 7 |
 | `GET /me/connections/profile/{user_id}` | user | connection-scoped profile; see section 7 |
 | `GET /me/notifications`, `POST /me/notifications/{id}/read` | user | feeds the sidebar |
@@ -376,6 +377,21 @@ Options are a fixed list. Landlords pick from it. Only the owner adds new option
 
 ### 16.1 Attributes
 
+The registry stores these as attributes and answer options; the display groups below are a **detail-page presentation taxonomy**, not database tables or matching categories. `tenant_type` belongs with Preferences even though it describes who the landlord accepts. Keep its registry key, option IDs, multi-select behavior, required-at-publish status, and matching semantics unchanged. Property facts and amenities remain in their own display group.
+
+| Display group | Attributes | Publish rule |
+| --- | ---: | --- |
+| Amenities (utilities/features) | 17: 9 yes/no, 6 multi, 2 single | All required |
+| Property facts | 6 | All required |
+| Preferences (tenant type + housing rules) | 11: 1 tenant-type multi + 10 optional rules | `tenant_type` required; the 10 rules optional |
+| **Registry total** | **34 attributes, 89 option labels** | **24 required, 10 optional** |
+| Numeric display values | 10 including `rent_amount`; 9 stored in `listing_numeric` | 6 required including rent; 4 optional |
+| “Description” free-text field | **0** | Not in the schema |
+
+The counts and rows below describe the original V1 registry seed. The later approved detail-field/input plan and locked icon mapping are documented in [Listing Detail Field and Icon Review](design-system/listing-detail-icons.md). The previous 64-icon estimate is superseded by that manifest's 46 distinct bundled icons; keep this seed reference separate from the target plan. The user's forward listing-detail migration has been applied to Supabase.
+
+#### Preferences (11 attributes: tenant type plus 10 optional housing rules)
+
 | key | type | pick_rule | required_at_publish | options (in order) |
 | --- | --- | --- | --- | --- |
 | `tenant_type` | multi | multi | yes | bachelors, family (married couples only), all_allowed (exclusive) |
@@ -389,12 +405,24 @@ Options are a fixed list. Landlords pick from it. Only the owner adds new option
 | `wall_decor` | single | single | no | drilling_painting_allowed, temporary_decor_only |
 | `terrace_access` | single | single | no | open_rooftop, fixed_hours_drying_only |
 | `religious_events` | single | single | no | small_pujas_allowed, fire_havan_restricted |
+
+#### Property facts (6 attributes)
+
+| key | type | pick_rule | required_at_publish | options (in order) |
+| --- | --- | --- | --- | --- |
 | `floor_level` | single | single | yes | ground, first, second, top, penthouse |
 | `furnishing` | single | single | yes | unfurnished, semi_furnished, fully_furnished |
 | `property_type` | single | single | yes | full_flat, single_room, whole_house, sharing_room_pg |
 | `road_type` | single | single | yes | pitched_blacktop, gravel, dirt |
 | `separate_living_room` | single | single | yes | separate_living_room, combined_living_dining, none |
 | `bathroom_attachment` | single | single | yes | attached, common, mixed |
+
+#### Amenities (utilities and features; 17 attributes)
+
+These describe amenities the landlord entered. Render only submitted values; a selected `no` is an explicit submitted answer and must be shown. If no amenity values exist, keep the section and show zero/empty state instead of sample tiles.
+
+| key | type | pick_rule | required_at_publish | options (in order) |
+| --- | --- | --- | --- | --- |
 | `pooja_room` | yes_no | yes_no | yes | yes, no |
 | `study_room` | yes_no | yes_no | yes | yes, no |
 | `private_rooftop_terrace` | yes_no | yes_no | yes | yes, no |
@@ -423,20 +451,20 @@ Notes per attribute:
 
 ### 16.2 Numeric fields
 
-Listing values are stored in `listing_numeric` except `rent_amount`, stored only on `listings`. `size_value` is square feet only. Numeric requirement fields and directions are fixed in code, not stored in the requirement rows.
+There are 10 numeric display values counting `rent_amount`. Listing values are stored in `listing_numeric` except `rent_amount`, stored only on `listings`. `size_value` is square feet only. Five listing-numeric values are required at publish; `rent_amount` is also required. Four listing-numeric values are optional. Numeric requirement fields and directions are fixed in code, not stored in the requirement rows.
 
-| field | unit | notes |
-| --- | --- | --- |
-| `rent_amount` | NPR per month | listing column; tenant maximum |
-| `bedrooms` | count | tenant minimum |
-| `bathrooms_total` | count | tenant minimum |
-| `size_value` | sq ft | tenant minimum |
-| `max_people` | count | tenant group size; listing capacity must be at least this value |
-| `kitchen_count` | count | display-only, not a requirement |
-| `balconies` | count | display-only, not a requirement |
-| `total_floors` | count | display-only, not a requirement |
-| `road_access_width_ft` | feet | display-only, not a requirement |
-| `main_road_distance_km` | kilometers | display-only, not a requirement |
+| field | unit | required at publish? | notes |
+| --- | --- | --- | --- |
+| `rent_amount` | NPR per month | yes | Listing column, not `listing_numeric`; tenant maximum |
+| `bedrooms` | count | yes | Tenant minimum |
+| `bathrooms_total` | count | yes | Tenant minimum |
+| `kitchen_count` | count | yes | Display-only, not a requirement |
+| `balconies` | count | yes | Display-only, not a requirement |
+| `total_floors` | count | yes | Display-only, not a requirement |
+| `size_value` | sq ft | no | Tenant minimum |
+| `max_people` | count | no | Tenant group size; listing capacity must be at least this value |
+| `road_access_width_ft` | feet | no | Display-only, not a requirement |
+| `main_road_distance_km` | kilometers | no | Display-only, not a requirement |
 
 ### 16.3 Removed from V1 (archived, not in the registry)
 
@@ -451,4 +479,18 @@ These stay in the parking-lot doc:
 
 - Landlords can select more than one tenant-type option at once (multi attribute).
 - Amenities and the core room and layout fields are required at publish, as listed in 16.1.
+- On the listing detail page, the Preferences display group includes `tenant_type` and the housing-rule attributes above. This is UI/documentation grouping only; do not rename or move registry records in the database.
+- The product calls the listing facts section “Description” in the detail-page design. It means structured listing details such as bedrooms, bathrooms, size, and selected property answers, not landlord-written prose. Do not add or imply a free-text description field without a separate product decision; the current schema has none.
+- Display only landlord-submitted amenity/property answers. If none are submitted, show zero/empty state. Never show Figma sample values as listing data.
+- Use the profile's current `active_role` for the lister role label. This is the existing tenant/landlord UI mode and may change when the user switches modes; it is not a per-listing `owner/agent/tenant` classification. Onboarding already saves this value to `profiles.active_role`; the public listing-detail response exposes it through `app.get_public_profile`.
+- Copy the Google OAuth profile `picture` URL into `profiles.avatar_url` at sign-in when the URL is HTTPS on `googleusercontent.com`; return it through the active-listing public profile. If no Google image exists, derive an initials fallback from `display_name`.
+- Match indicators belong beneath their relevant icons and should identify the applicable detail group (amenities, preferences, or structured listing details/“Description”). The frontend must not compute match status. The current `/matches` response returns ranking and misses, not a complete per-listing set of met checks; a per-listing match-detail contract is needed before rendering every matched row.
+
+### 16.5 Approved listing-detail target (schema migration applied; profile migration pending)
+
+The reviewed target has **25 logical fields** (4 property facts, 11 amenities, and 10 Preferences), **10 numeric display values** (rent included; 9 in `listing_numeric`), and **one separate free-text Extras input**. The database represents arbitrary floor positions in a dedicated table, so the target active attribute registry has 24 attribute rows plus that floor-position value. The listing summary independently displays 8 API values: title, rent, bedrooms, bathrooms, size, location pin, creation date, and ordered photos. The exact field-to-icon map and landlord popup options are in [the field/icon manifest](design-system/listing-detail-icons.md).
+
+Target changes from the current V1 seed: remove `study_room`, `kitchen_appliances`, `elevator`, `yard_garden`, `laundry`, `road_type`, `separate_living_room`, and `wall_decor`; use select/unselect for pooja room, water supply, hot water, and backup power; use multi-select popups for cooling and security; restrict security to gate guard/CCTV; keep rooftop availability as Yes/No and configure open/restricted access plus landlord-entered conditions when Yes; replace preset floor labels with landlord-selected floor numbers displayed as ordinals and allow another floor position; keep three furnishing choices, remove sharing-room/PG from property type, and keep bathroom attachment as attached/common. Extras becomes free text rather than predefined registry options. Tenant type remains multi-select under Preferences, with `all_allowed` exclusive and Family labeled as married couples only.
+
+The user applied `20261118150000_listing_detail_target_fields.sql` in Supabase on 2026-11-19. It retains inactive registry/history rows, maps previous selected water/hot-water/backup choices to Yes, maps known ground/first/second floors to 0/1/2, and archives affected requirements. Requirements for the three changed availability fields are translated to Yes, with `must` taking priority. A read-only check of the API-configured database found `app.profiles.avatar_url` missing; apply `20261118130000_profile_google_avatar_and_public_role.sql` to resolve the authenticated `/me` “Profile storage unavailable” error. Tenant preview components are implemented; landlord form UI, real-data verification, and a per-listing match-check API contract remain. The frontend must not calculate match status.
 

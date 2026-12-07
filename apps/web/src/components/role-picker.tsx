@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, House, MapPinSearch } from "lucide-react";
+import { House, MapPinSearch } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { BrandPanel } from "@/components/brand-panel";
@@ -56,7 +56,6 @@ export function RolePicker() {
                 <span className="role-name">Tenant</span>
                 <span className="role-description">I'm looking for a place to rent</span>
               </span>
-              <span className="role-tick"><Check aria-hidden="true" /></span>
             </label>
             <label className={`role-option${selectedRole === "landlord" ? " is-selected" : ""}`}>
               <input
@@ -71,7 +70,6 @@ export function RolePicker() {
                 <span className="role-name">Landlord</span>
                 <span className="role-description">I want to list my properties</span>
               </span>
-              <span className="role-tick"><Check aria-hidden="true" /></span>
             </label>
           </div>
 

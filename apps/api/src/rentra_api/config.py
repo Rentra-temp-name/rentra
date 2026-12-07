@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     SERVICE_VERSION: str = "0.1.0"
     SENTRY_DSN: Optional[str] = None
     METRICS_TOKEN: Optional[str] = None
+    google_maps_key: Optional[str] = Field(default=None, repr=False)
 
     @field_validator(
         "DATABASE_URL",

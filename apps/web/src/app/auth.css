@@ -298,10 +298,18 @@
   transition: border-color .3s ease, box-shadow .3s ease;
 }
 
-.role-option:hover,
-.role-option:has(input:checked),
-.role-option:has(input:focus-visible) {
+.role-option:hover:not(:has(input:checked)) {
+  border-color: transparent;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--color-text) 9%, transparent);
+}
+
+.role-option:has(input:checked) {
   border-color: var(--color-primary);
+}
+
+.role-option:has(input:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
 }
 
 .role-option input {
@@ -344,38 +352,6 @@
   color: var(--color-muted);
   font-size: .875rem;
   line-height: 1.25rem;
-}
-
-.role-tick {
-  width: 22px;
-  height: 22px;
-  flex: 0 0 22px;
-  display: grid;
-  place-items: center;
-  margin-left: auto;
-  color: var(--color-surface);
-  background: transparent;
-  border: 1.5px solid var(--color-border);
-  border-radius: 50%;
-  transition: background-color .2s ease, border-color .2s ease;
-}
-
-.role-tick svg {
-  width: 12px;
-  height: 12px;
-  opacity: 0;
-  transform: scale(.6);
-  transition: opacity .2s ease, transform .2s ease;
-}
-
-.role-option:has(input:checked) .role-tick {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-}
-
-.role-option:has(input:checked) .role-tick svg {
-  opacity: 1;
-  transform: none;
 }
 
 .app-shell {
@@ -623,6 +599,13 @@
   border-radius: 30px;
   background: #fafafa;
   box-shadow: 0 2px 7.5px rgba(104, 104, 104, .08);
+  transition: box-shadow 180ms ease-out;
+}
+
+@media (hover: hover) {
+  .tenant-listing-card:hover {
+    box-shadow: 0 2px 7.5px rgba(104, 104, 104, .13);
+  }
 }
 
 .tenant-listing-link {
@@ -869,6 +852,13 @@
   border-radius: 30px;
   background: #343a36;
   box-shadow: 0 2px 15px -2px rgba(104, 104, 104, .08);
+  transition: box-shadow 180ms ease-out;
+}
+
+@media (hover: hover) {
+  .tenant-featured-property:hover {
+    box-shadow: 0 2px 15px -2px rgba(104, 104, 104, .13);
+  }
 }
 
 .tenant-featured-image,
@@ -993,14 +983,16 @@
   justify-content: center;
   min-height: 40px;
   width: auto;
-  padding: 10px 16px;
-  border-radius: 10px;
+  padding: 14px 32px;
+  border-radius: 12px;
   background: transparent;
-  color: #fff;
+  color: #F8FAFA;
+  text-decoration: none;
   font: inherit;
-  font-size: 14px;
+  font-size: 18px;
   font-weight: 500;
   line-height: 1;
+  transition: none;
   border: none;
   cursor: pointer;
   user-select: none;
@@ -1011,23 +1003,84 @@
 .tenant-button::before {
   content: "";
   position: absolute;
-  inset: 0;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 100%;
   z-index: 0;
-  border-radius: 10px;
+  border-radius: inherit;
   background-color: var(--color-primary);
-  transform-origin: center;
-  transition: transform 300ms ease-out, background-color 200ms ease;
+  transform: none;
+  transition: left 300ms ease-out, width 300ms ease-out;
+}
+
+.tenant-button--outline {
+  color: var(--color-primary);
+}
+
+.tenant-button--outline::before {
+  border: 1px solid var(--color-primary);
+  background-color: transparent;
+}
+
+.tenant-button--contact {
+  align-self:stretch;
+  flex:1 1 0;
+  min-width:0;
+  min-height:60px;
+  width:100%;
+  padding:14px 32px;
+  border-radius:12px;
+  font-family:"IBM Plex Sans",sans-serif;
+  font-size:18px;
+  font-weight:500;
+}
+
+.tenant-button--contact::before {
+  border-radius:inherit;
+}
+
+.tenant-button--contact .tenant-button__content {
+  gap:10px;
+}
+
+.tenant-button--contact img,
+.tenant-button--contact svg {
+  flex:0 0 auto;
+  width:22px;
+  height:22px;
+}
+
+.tenant-button--contact .listing-contact-icon--message {
+  width:24px;
+  height:24px;
+}
+
+.tenant-button[aria-disabled="true"] {
+  opacity:1;
+  cursor:default;
+}
+
+.tenant-button[aria-disabled="true"]::before {
+  left:0;
+  width:100%;
 }
 
 @media (hover: hover) {
   .tenant-button:hover::before {
-    transform: scaleX(1.05);
+    left:-3%;
+    width:106%;
+  }
+  .tenant-button[aria-disabled="true"]:hover::before {
+    left:-3%;
+    width:106%;
   }
 }
 
-.tenant-button:active::before {
-  transform: scaleX(.99);
-  transition-duration: 90ms;
+.tenant-button:active::before,
+.tenant-button[aria-disabled="true"]:active::before {
+  left:1%;
+  width:98%;
 }
 
 .tenant-button:focus-visible {
@@ -1039,7 +1092,7 @@
   outline-offset: 4px;
 }
 
-.tenant-button>span {
+.tenant-button__content {
   position: relative;
   z-index: 1;
   display: inline-flex;
@@ -1055,7 +1108,7 @@
 }
 
 .tenant-button:hover svg {
-  transform: translateX(3px);
+  transform:none;
 }
 
 .tenant-listing-skeleton {

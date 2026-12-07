@@ -14,7 +14,7 @@ Status: current V1 access rules follow [`rentra-v1-backend-handoff.md`](../rentr
 - **User:** signed in; can manage their profile, requirements, saved listings, connections, and notifications, and can create and manage listings they own. `DELETE /me` returns `409 ACCOUNT_HAS_SUSPENDED_LISTING` while the user owns a suspended listing, and `202 deletion_pending` if the Auth API fails (the worker sweep retries).
 - **Admin:** a user listed in `app.admins`; can perform user actions plus the handoff's audited admin actions.
 
-Tenant and landlord are switchable user modes, not stored roles. Switching modes does not delete either side's data. There is no user-suspension role or flag in V1.
+Tenant and landlord are switchable user modes stored in `app.profiles.active_role`. Role onboarding asks the user to choose tenant or landlord, and changing modes does not delete either side's data. This field is for UI mode only and never grants authorization. There is no user-suspension role or flag in V1.
 
 ## Access rules
 
@@ -30,7 +30,7 @@ Tenant and landlord are switchable user modes, not stored roles. Switching modes
 | Suspend listings or resolve reports | No | No | Yes, audited |
 | Legal-order data access | No | No | Yes, with an order reference and audit entry |
 
-`app.get_public_profile(p_id)` returns the profile contact fields only when that profile owns at least one listing where `status = 'active' AND suspended_at IS NULL`. Listing phone and point visibility follow the handoff's public-by-product decision.
+`app.get_public_profile(p_id)` returns `display_name`, `whatsapp`, `active_role`, and the Google `avatar_url` only when that profile owns at least one listing where `status = 'active' AND suspended_at IS NULL`. Google OAuth `picture` metadata is persisted to the profile after sign-in; the API accepts only HTTPS URLs on `googleusercontent.com`. Listing phone and point visibility follow the handoff's public-by-product decision.
 
 `app.get_connected_profile(p_other_id)` returns only `display_name`, `whatsapp`, and `wa_link`. A listing owner may view a connector's profile regardless of listing status. A connector may view a landlord only while that landlord has a connected listing that is public-visible. Otherwise the route returns the same 404 as a missing profile. The connector's WhatsApp number is read live, so clearing it removes it from the response; a tenant number is optional when connecting.
 

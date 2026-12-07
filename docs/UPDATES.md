@@ -157,3 +157,108 @@ Append new entries at the bottom only; never edit or delete older entries. The b
 ## 2026-11-18: clarified listing-detail data mapping
 - Synced the user-flow, architecture, and real-account setup checklist to distinguish fields already bound from the Figma screen's sample content.
 - Listing summary fields and contact actions are API-bound. Amenities/Requirements tile text, map artwork, and nearby examples remain handoff placeholders; selected answers are available in `GET /listings/{id}` but are not yet rendered from that response. Description, named locality, and user-specific match badges still require backend support.
+
+## 2026-11-18: listing-detail product decisions
+- Confirmed the detail-page “Description” is structured listing facts (such as bedrooms, bathrooms, and size), not landlord-written prose. No description field or database migration is implied.
+- Group `tenant_type` and housing rules under Preferences in the detail UI. This is presentation-only: registry keys, answer storage, required-at-publish rules, and matching remain unchanged.
+- Show landlord-submitted answers only, including explicit negative answers; show a zero/empty state when no amenity values were submitted. Never display Figma sample tiles as real listing data.
+- Use the lister profile's current `active_role` (tenant/landlord), not a per-listing role. Public detail must expose this field; it is currently available only through `/me`. Show a profile photo when a supported source exists, otherwise initials from display name; avatar storage/source is not currently implemented.
+- Match indicators should appear beneath relevant icons and be grouped/labeled as amenities, preferences, or structured listing details. A per-listing response with matched and missed checks is required; the frontend must not score or infer results.
+
+## 2026-11-18: Google profile photos and lister role on listing detail
+- Confirmed role onboarding already saves the user's Tenant/Landlord choice in `profiles.active_role`; it is a switchable UI mode, not authorization or a per-listing role.
+- Added `profiles.avatar_url` and sync the Google OAuth `picture` value into it on sign-in when it is HTTPS on `googleusercontent.com`. Profiles without a Google picture use initials in the lister card.
+- Extended the restricted public profile function and listing API response with the lister's current `active_role` and `avatar_url`. Public exposure remains limited to profiles with an active, unsuspended listing.
+- Split the listing registry documentation into 17 amenities, 6 property facts, and 11 preferences (including `tenant_type`); added the exact required/optional numeric publish list. This is presentation grouping only and does not change registry keys or matching behavior.
+
+## 2026-11-18: approved listing-detail icon and field review
+- Added the direct-link-only `/icon-review` page inside the existing persistent `AppShell`; it is not added to sidebar navigation. Landlord popup previews show icon-and-name choices but do not save data or call the API.
+- Saved all 46 distinct reviewed Iconify icons as named SVG files in `apps/web/public/icons/listing-detail/`. The page loads these bundled assets from `/icons/listing-detail/...`, so production serves them from Rentra's deployed web origin without a runtime Iconify request.
+- Added the complete tenant field/icon mapping, landlord input and popup behavior, counts, removed fields, license attribution, and current-schema migration boundary in `docs/design-system/listing-detail-icons.md`.
+- Kept backend section 16 as the original V1 registry seed and documented the approved target separately. Added the forward migration and API fields; Supabase apply, landlord form UI, and tenant tile rendering remain follow-up work.
+
+## 2026-11-18: listing field schema/API update
+- Added `20261118150000_listing_detail_target_fields.sql`: retires removed registry fields/options without hard-deleting history; changes water supply, hot water, and backup power to Yes/No; keeps backup power single select/deselect; and stores floor positions, rooftop access conditions, and optional Extras text.
+- Existing selected water/hot-water/backup options migrate to Yes, known floor labels ground/first/second migrate to 0/1/2, and affected legacy answers/requirements are archived. Removed requirements no longer participate in matching; translated availability requirements use Yes, with must taking priority.
+- Owner PATCH and public/owner detail responses now support the added fields. Publish validation requires at least one floor position and rooftop configuration when rooftop access is Yes.
+- Updated the icon review and docs to remove the backup-power multi-select popup and its option icons. At this point the target migration was checked in; its later Supabase apply and the outstanding profile migration are recorded in the 2026-11-19 update below.
+
+## 2026-11-19: listing detail preview and spacing
+- Extracted the placeholder detail-page content into reusable gallery and detail-section components. The gallery uses text-only See all, an 18px enlarge icon, 42px desktop/36px mobile controls, photo dots and arrows, and an enlarged photo viewer.
+- Added the agreed preview grids: Description begins with six fixed numeric facts (including zeroes), while Amenities and Preferences show six items then expand. Preview-only sample Match/Conflict text shows three conflicts per section; live routes do not invent match statuses. Neighborhood remains unchanged.
+- Recorded the current layout offsets in `docs/design-system/listing-detail-components-notebook.md`: 125px visible top gap, 50px between the first listing summary and Listed by, and 100px for the other outer/detail section gaps.
+- The configured Supabase schema check found `app.profiles.avatar_url` missing while `/health/ready` passed. Apply `20261118130000_profile_google_avatar_and_public_role.sql`; this schema mismatch is the confirmed cause of `/me` returning “Profile storage unavailable.”
+
+## 2026-11-19: reusable listing detail structure and deferred Neighborhood
+- Locked the listing-detail composition for reuse across listings: unchanged summary/gallery, Description with six always-visible numeric facts and zero fallback, submitted Amenities, submitted Preferences, then location/map and Neighborhood.
+- Commented out the Neighborhood JSX while preserving the map/location block. Its Figma school/hospital/cafe rows are placeholder content and must not be presented as actual nearby data.
+- Recorded future landlord profile preference defaults and a listing-time confirmation step with “Save for this listing” and “Save as profile default” choices. This profile/listing preference flow is not implemented yet.
+- Location name and map should come from the listing point through a Maps API/geocoding provider; provider credentials remain to be checked.
+
+## 2026-11-19: live listing detail data hookup
+- The reusable detail page consumes the public `GET /listings/{id}` response for title, rent, point, ordered uploaded photos, public lister name/role/avatar, creation date, numeric facts, selected answers, floor positions, rooftop access, and Extras text. Placeholder property photos and nonzero bedroom/bathroom values are now limited to explicit preview URLs; live listings show `0` for missing summary numeric facts and an empty-photo state instead of synthetic data.
+- The backend resolves `location_label` from the listing point with the backend-only `google_maps_key` setting and an in-process lookup cache. The detail page embeds an OpenStreetMap map centered on the actual listing pin. Add `google_maps_key` to the API environment for locality labels; coordinate text remains the fallback.
+- Existing configured Supabase still needs `20261118130000_profile_google_avatar_and_public_role.sql` before validating this response: the checked schema lacked `app.profiles.avatar_url`, which can fail the public profile query as well as `/me`. Per-listing match statuses and landlord profile-default preference saving remain unimplemented. Neighborhood remains commented out. Do not treat preview values as production listing content.
+
+## 2026-11-19: listing detail grid correction
+- Corrected Description, Amenities, and Preferences to show at most eight items in four columns and two rows before expansion. Expanded sections keep four columns and flow into additional rows; the View more control appears only when more than eight items exist.
+- Matched the Description metric styling to the Figma reference with 20px gray numeric values and gray fact labels; amenity/preference names remain dark with gray values.
+- Reduced tile padding/gaps so each icon and its text family hugs its content at 91px wide and 105px minimum height, with a 176px row pitch.
+
+## 2026-11-19: listing detail grid spacing correction
+- Removed fixed grid row sizing. Set the four-column desktop horizontal gap to 176px and vertical row gap to 76px. Narrow screens use a 14px column gap and keep the 76px row gap.
+
+## 2026-11-19: listing location section layout
+- Aligned the Location heading with the other section headings and replaced the centered 400×300 map with a responsive 800×476 map/locality row. The locality comes from the listing detail API response and sits beside the map on desktop; narrow screens stack it below. The OpenStreetMap embed keeps its marker on the listing's API coordinates.
+
+## 2026-11-19: universal Rentra button design
+- Established the section 1 Call/Message pair as the universal Primary (solid blue) and Secondary (blue stroke) button styles. Labels and icons are optional content; all clickable buttons use these treatments and the same animation.
+- Recorded the shared width-only animation in `docs/design-system/README.md`: background widens to 106% on hover and narrows to 98% while pressed; button dimensions and content remain stationary. The section 1 pair retains its 154×50.769px size and 20px radius.
+- Removed transform-based animation in favor of animating only background `left` and `width`, eliminating the reported up/down edge glitch. See `docs/BUG DOC.md` for the symptom and future implementation rule.
+- Replaced the listing-detail page's bottom Call/Message button treatment with the same primary/secondary pair and shared animation from section 1.
+- Added a subtle hover-only shadow opacity increase to home listing cards and the Featured card; their dimensions and positions do not change.
+
+## 2026-11-19: listing-detail controls and saved-state hookup
+- Replaced the detail page's static bookmark with a save/unsave control. The saved state loads from `GET /listings/{id}/save`; updates use the existing authenticated `POST` and `DELETE` save routes. Preview listing saves remain local-only.
+- Added `GET /listings/{id}/save` to return the signed-in user's saved state from the existing RLS-protected `app.saved_listings` table. MainCard home bookmarks now hydrate state per listing through this endpoint and already use the save/unsave routes for updates.
+- Added the listing-card shadow hover to the Listed by card, centered the Looks Good heading, and made View more/View less text and arrow turn gray on hover/focus.
+- Removed the oversized fixed desktop detail-page height. The page now follows content height and leaves 150px after the final contact buttons, including on narrow screens.
+- Gallery image taps now open the full viewer at that image; the viewer locks/restores page scroll and supports Escape and arrow keys without blurring the page underneath. The final page bottom gap is now 100px. Removed the white chip behind the green role label.
+- Added a follow-up to the detail component notebook for a user-specific, per-field match-status API. `/matches` ranks listings and includes limited miss information; `/listings/{id}` does not provide complete checks to render live Match/Conflict labels. Keep those labels preview-only until this API is available.
+
+## 2026-11-20: map search placeholder reference
+- Replaced the map route placeholder with a visual reference screen: static Kathmandu map artwork, five blue house pins, search field, and five local preview listings.
+- Reused `MainCard` for each result. The results column scrolls independently within the map's 635px desktop height; pin selection highlights and scrolls to the associated card.
+- Selecting a pin now isolates its corresponding card in the result pane and enlarges the pin icon. Tapping that selected pin again restores the full list. Hover only enlarges the pin, with no shadow.
+- Hovering a visible listing card also enlarges its corresponding map pin without adding a card outline or pin shadow.
+- Added map-only preview IDs to the existing preview detail handling so selecting a placeholder card opens its preview detail route. Placeholder bookmarks remain local.
+- Added an optional Google Maps JavaScript API canvas in the exact existing map viewport. Configure the web-only `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` to load the live map; without it, the static map artwork remains as a reference fallback. The browser key needs Maps JavaScript API enabled, billing enabled, HTTP referrer restrictions for local and production domains, and an API restriction to Maps JavaScript API.
+- The five cards and marker coordinates remain preview-only. The API's `google_maps_key` is server-side for geocoding and must not be copied to the browser. Hooking map search to published listings and landlord-set points remains separate work.
+
+## 2026-11-20: Google Maps constructor initialization fix
+- Fixed `google.maps.Map is not a constructor` by explicitly importing the Maps and marker libraries before initialization.
+- Switched listing pins to accessible `AdvancedMarkerElement` markers with the existing house SVG. The map uses Google's `DEMO_MAP_ID` for this preview; use a project map ID if custom map styling/configuration is needed later.
+
+## 2026-11-20: tenant-side next-session plan
+- Added [next work session](next-work-session.md) with today's handoff and tomorrow's order: finalize Maps, Saved, notifications, profile, and the tenant-side app pass.
+- The latest Maps runtime report found Next Script's `onReady` fired before the global constructors were available. The loader now uses Google's URL `callback` parameter to wait for API readiness; verify this on `/map` next session.
+- Landlord preferences/listing creation and end-to-end match verification are planned after the tenant side is ready.
+
+## 2026-12-07: tenant preference persistence
+- Added private `app.tenant_preferences`, keyed by profile with owner-scoped RLS, and authenticated `GET/PUT /me/preferences` endpoints. API validation enforces the dialog's known option keys, one selection for each single-choice group, and exclusive `all_allowed` behavior.
+- The preferences dialog loads the signed-in user's saved selections and autosaves changes in order. Data is isolated per profile and retained across reloads and sign-out/sign-in. It is separate from matching requirements so this UI cannot clear existing numeric or must/nice requirements.
+- Matching does not yet score these selections; connect tenant choices to landlord listing preferences when that flow is implemented.
+
+## 2026-12-07: tenant preference priorities feed matching
+- Added per-category `Must have`, `Nice to have`, and `No priority` controls. Each selected option inherits its category priority; choices with no priority are saved to the preference profile but omitted from matching requirements.
+- `PUT /me/preferences` now transactionally saves the UI selections and projects prioritized options into `app.requirements`. The existing `/matches` scoring function consumes those rows, so its algorithm and match semantics remain unchanged.
+- The broader `/me/requirements` replacement now leaves preference-owned requirement rows intact, skips those categories in its input, and applies the owner RLS setting inside the same transaction.
+- The web production build and local API schema validation passed. The configured Supabase database could not be reached from this environment, so application of `20261207100000_tenant_preferences.sql` remains unverified; preference API calls need that migration applied before they can succeed.
+
+
+## 2026-12-08: landlord listing V1 manual baseline and refinement plan
+- The user manually confirmed that a landlord-created property appeared on the tenant side and that WhatsApp contact opened the intended destination. This is a user-observed end-to-end baseline, not automated test evidence.
+- Logged the next tenant-side fixes: photo viewer not opening, unexpected tenant Featured content, raw coordinates instead of a locality name, whole-number facts rendered with `.0`, and landlord prose appearing in the wrong detail section.
+- Match highlighting remains unclassified: inspect the match API response and UI rendering first to decide whether the missing emphasis is backend metadata or frontend styling. Do not change match scoring until diagnosed.
+- Plan a desktop-focused redesign of landlord enlistment while preserving photo upload, exact map pin, readable location label, preferences, draft saving, and publish behavior.
+- Added the detailed sequence and working boundaries to [next work session](next-work-session.md). The user's V1 target is about one week; it is an aspiration, not a delivery estimate.

@@ -1,13 +1,16 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { BrandPanel } from "@/components/brand-panel";
+import type { ActiveRole } from "@/lib/api";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type LoginFormProps = {
   initialError?: string;
   supabaseConfigured: boolean;
+  requestedRole?: ActiveRole;
 };
 
 const messages: Record<string, string> = {
@@ -17,7 +20,7 @@ const messages: Record<string, string> = {
   profile: "Your profile could not be loaded. Check that the API is running and try again.",
 };
 
-export function LoginForm({ initialError, supabaseConfigured }: LoginFormProps) {
+export function LoginForm({ initialError, supabaseConfigured, requestedRole }: LoginFormProps) {
   const [error, setError] = useState(initialError ? messages[initialError] ?? messages.oauth : "");
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
@@ -36,7 +39,7 @@ export function LoginForm({ initialError, supabaseConfigured }: LoginFormProps) 
       const { error: signInError } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: `${window.location.origin}/auth/callback${requestedRole ? `?role=${requestedRole}` : ""}`,
         },
       });
       if (signInError) throw signInError;
@@ -60,8 +63,8 @@ export function LoginForm({ initialError, supabaseConfigured }: LoginFormProps) 
       <main className="split-auth-main">
         <section className="auth-flow login-flow" aria-labelledby="login-title">
           <div className="auth-progress" aria-hidden="true"><i className="is-done" /><i /></div>
-          <h1 id="login-title">Create your account</h1>
-          <p className="auth-subtitle">Looking for rentals in Nepal has never been easier.</p>
+          <h1 id="login-title">{requestedRole === "landlord" ? "Landlord sign in" : "Create your account"}</h1>
+          <p className="auth-subtitle">{requestedRole === "landlord" ? "List your properties and meet the right tenants." : "Looking for rentals in Nepal has never been easier."}</p>
 
           <div className="login-controls">
             <button
@@ -110,6 +113,12 @@ export function LoginForm({ initialError, supabaseConfigured }: LoginFormProps) 
 
             <p className="account-hint">
               Already have an account? <button type="button" onClick={signInWithGoogle}>Log in</button>
+            </p>
+            <p className="account-hint">
+              {requestedRole === "landlord" ? "Looking for a place? " : "Listing a property? "}
+              <Link href={requestedRole === "landlord" ? "/login?entry=home" : "/landlord/login"}>
+                {requestedRole === "landlord" ? "Sign in as a tenant" : "Sign in as a landlord"}
+              </Link>
             </p>
             {error ? <p className="flow-error" role="alert">{error}</p> : null}
             {!supabaseConfigured && !error ? (

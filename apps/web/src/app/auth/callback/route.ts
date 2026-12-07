@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { displayNameFromMetadata, getMyProfile, updateMyProfile } from "@/lib/api";
+import { displayNameFromMetadata, getMyProfile, googleAvatarFromMetadata, updateActiveRole, updateMyProfile, type ActiveRole } from "@/lib/api";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
@@ -18,8 +18,16 @@ export async function GET(request: NextRequest) {
 
     const profile = await getMyProfile(data.session.access_token);
     const displayName = displayNameFromMetadata(data.user?.user_metadata, data.user?.email);
-    if (!profile.display_name && displayName) {
-      await updateMyProfile(data.session.access_token, { display_name: displayName });
+    const avatarUrl = googleAvatarFromMetadata(data.user?.user_metadata);
+    const profileUpdates: { display_name?: string; avatar_url?: string } = {};
+    if (!profile.display_name && displayName) profileUpdates.display_name = displayName;
+    if (avatarUrl && profile.avatar_url !== avatarUrl) profileUpdates.avatar_url = avatarUrl;
+    if (Object.keys(profileUpdates).length > 0) {
+      await updateMyProfile(data.session.access_token, profileUpdates);
+    }
+    const requestedRole = requestUrl.searchParams.get("role");
+    if (requestedRole === "tenant" || requestedRole === "landlord") {
+      await updateActiveRole(data.session.access_token, requestedRole as ActiveRole, displayName);
     }
     const destination = profile.active_role ? "/app" : "/onboarding/role";
     return NextResponse.redirect(new URL(destination, requestUrl.origin));

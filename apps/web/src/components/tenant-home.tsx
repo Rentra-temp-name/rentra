@@ -16,6 +16,7 @@ type MatchesResponse = {
   explore_listings?: Listing[];
 };
 type SavedResponse = { saved?: Listing[] };
+type SaveStatusResponse = { saved: boolean };
 
 const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
 
@@ -31,10 +32,14 @@ async function getJson<T>(path: string, token: string): Promise<T> {
 
 async function getCardDetails(listing: Listing, token: string): Promise<Listing> {
   try {
-    const details = await getJson<Listing>(`/listings/${listing.id}`, token);
+    const [details, saveStatus] = await Promise.all([
+      getJson<Listing>(`/listings/${listing.id}`, token),
+      getJson<SaveStatusResponse>(`/listings/${listing.id}/save`, token).catch(() => null),
+    ]);
     return {
       ...listing,
       ...details,
+      is_saved: saveStatus?.saved ?? listing.is_saved,
       bedrooms: details.numeric?.bedrooms ?? details.bedrooms ?? listing.bedrooms,
       bathrooms_total: details.numeric?.bathrooms_total ?? details.bathrooms_total ?? listing.bathrooms_total,
       size_value: details.numeric?.size_value ?? details.size_value ?? listing.size_value,
@@ -115,7 +120,10 @@ export function TenantHome({ firstName }: { firstName: string }) {
           ]).slice(0, 6);
           setForYou(matchedListings);
           const details = await Promise.all(matchedListings.map((listing) => getCardDetails(listing, session.access_token)));
-          if (active) setForYou(details);
+          if (active) {
+            setForYou(details);
+            setSavedIds((current) => mergeSavedIds(current, details));
+          }
         }
         if (feedResult.status === "fulfilled") setNewListings(feedResult.value.listings ?? []);
         if (savedResult.status === "fulfilled") {
@@ -128,12 +136,18 @@ export function TenantHome({ firstName }: { firstName: string }) {
         // The public feed does not include photos; hydrate only its visible cards from the public detail endpoint.
         if (feedResult.status === "fulfilled") {
           const details = await Promise.all((feedResult.value.listings ?? []).map((listing) => getCardDetails(listing, session.access_token)));
-          if (active) setNewListings(details);
+          if (active) {
+            setNewListings(details);
+            setSavedIds((current) => mergeSavedIds(current, details));
+          }
         }
         if (savedResult.status === "fulfilled") {
           const visibleSaved = (savedResult.value.saved ?? []).filter((item) => item.visible !== false);
           const details = await Promise.all(visibleSaved.map((listing) => getCardDetails(listing, session.access_token)));
-          if (active) setSavedListings(details);
+          if (active) {
+            setSavedListings(details);
+            setSavedIds((current) => mergeSavedIds(current, details));
+          }
         }
       } catch (caught) {
         if (active) setError(caught instanceof Error ? caught.message : "Could not load your home. Please try again.");
@@ -217,6 +231,15 @@ export function TenantHome({ firstName }: { firstName: string }) {
       </div>
     </div>
   );
+}
+
+function mergeSavedIds(current: Set<string>, listings: Listing[]) {
+  const next = new Set(current);
+  for (const listing of listings) {
+    if (listing.is_saved === true) next.add(listing.id);
+    else if (listing.is_saved === false) next.delete(listing.id);
+  }
+  return next;
 }
 
 function ListingSection({

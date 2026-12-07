@@ -1,18 +1,14 @@
 import { AppShell } from "@/components/app-shell";
-import { hasSupabaseConfig } from "@/lib/supabase/env";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getOptionalProfile } from "@/lib/server-auth";
 
 export default async function PlatformLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   let signedIn = false;
-  if (hasSupabaseConfig()) {
-    try {
-      const supabase = await createSupabaseServerClient();
-      const { data } = await supabase.auth.getSession();
-      signedIn = Boolean(data.session);
-    } catch {
-      signedIn = false;
-    }
-  }
+  let activeRole: "tenant" | "landlord" = "tenant";
+  try {
+    const current = await getOptionalProfile();
+    signedIn = Boolean(current);
+    if (current?.profile.active_role === "landlord") activeRole = "landlord";
+  } catch { signedIn = false; }
 
-  return <AppShell signedIn={signedIn}>{children}</AppShell>;
+  return <AppShell signedIn={signedIn} activeRole={activeRole}>{children}</AppShell>;
 }

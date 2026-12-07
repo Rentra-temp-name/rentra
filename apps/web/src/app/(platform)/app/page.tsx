@@ -1,4 +1,5 @@
 import { TenantHome } from "@/components/tenant-home";
+import { LandlordHome } from "@/components/landlord-home";
 import { requireProfile } from "@/lib/server-auth";
 import { redirect } from "next/navigation";
 
@@ -10,9 +11,5 @@ export default async function AppHomePage() {
 
   return profile.active_role === "tenant" ? (
     <TenantHome firstName={profile.display_name?.trim().split(/\s+/)[0] || "there"} />
-  ) : (
-    <section className="home-placeholder" aria-label="Landlord home">
-      <h1>Your listings</h1>
-    </section>
-  );
+  ) : <LandlordHome firstName={profile.display_name?.trim().split(/\s+/)[0] || "there"} />;
 }

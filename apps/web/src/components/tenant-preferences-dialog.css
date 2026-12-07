@@ -1,0 +1,491 @@
+.tenant-preferences-dialog {
+  --tp-ink: #000;
+  --tp-title: #2b2b2b;
+  --tp-muted: #908e8e;
+  --tp-line: #e9e8e6;
+  --tp-sheet: #f7f7f7;
+  --tp-card: #fafafa;
+  --tp-accent: #2066d6;
+  --tp-focus: #1684ff;
+
+  width: min(904px, calc(100vw - 32px));
+  max-width: 904px;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 80px 64px 72px;
+  overflow: hidden;
+  border: 1px solid #908e8e;
+  border-radius: 30px;
+  background: var(--tp-sheet);
+  color: var(--tp-ink);
+}
+
+.tenant-preferences-dialog::backdrop {
+  background: rgb(20 20 20 / 38%);
+}
+
+/* Opening answers the user's tap, so one short entrance is fine */
+@keyframes tp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.tenant-preferences-dialog[open] {
+  animation: tp-rise 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tenant-preferences-dialog__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 64px;
+  min-width: 0;
+  max-height: calc(100dvh - 32px - 152px);
+  margin-right: -56px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-right: 68px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #cfcdca transparent;
+}
+
+.tenant-preferences-dialog__close {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  z-index: 1;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--tp-line);
+  border-radius: 50%;
+  background: var(--tp-sheet);
+  color: var(--tp-title);
+  cursor: pointer;
+}
+
+.tenant-preferences-dialog__close svg {
+  width: 20px;
+  height: 20px;
+}
+
+.tenant-preferences-dialog__close:focus-visible {
+  outline: 2px solid var(--tp-focus);
+  outline-offset: 3px;
+}
+
+/* Header */
+
+.tenant-preferences-dialog__header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: center;
+}
+
+.tenant-preferences-dialog__header h2 {
+  max-width: none;
+  margin: 0;
+  color: var(--tp-ink);
+  font-family: "IBM Plex Sans", sans-serif;
+  font-size: 32px;
+  font-weight: 500;
+  line-height: normal;
+  letter-spacing: 0;
+}
+
+.tenant-preferences-dialog__header p {
+  max-width: 100%;
+  margin: 0;
+  color: var(--tp-muted);
+  font-family: "IBM Plex Sans", sans-serif;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: 0;
+}
+
+/* Groups: title above the options */
+
+.tenant-preferences-dialog__groups {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+}
+
+.tenant-preferences-skeleton {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(120px, 1fr) auto;
+  gap: 18px 14px;
+  padding: 24px 0;
+}
+
+.tenant-preferences-skeleton i,
+.tenant-preferences-skeleton__heading {
+  display: block;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #e9e8e6 25%, #f1f0ef 50%, #e9e8e6 75%);
+  background-size: 200% 100%;
+  animation: tp-shimmer 1.2s ease-in-out infinite;
+}
+
+.tenant-preferences-skeleton__heading {
+  width: min(180px, 70%);
+  height: 28px;
+}
+
+.tenant-preferences-skeleton__priorities {
+  display: flex;
+  gap: 6px;
+}
+
+.tenant-preferences-skeleton__priorities i {
+  width: 82px;
+  height: 36px;
+}
+
+.tenant-preferences-skeleton__options {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.tenant-preferences-skeleton__options i {
+  min-height: 96px;
+  border-radius: 30px;
+}
+
+@keyframes tp-shimmer {
+  to { background-position: -200% 0; }
+}
+
+.tenant-preferences-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  width: 100%;
+  padding: 24px 0;
+}
+
+.tenant-preferences-group:last-child {
+  padding-bottom: 0;
+}
+
+.tenant-preferences-group__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+}
+
+.tenant-preferences-group h3 {
+  display: block;
+  min-height: 0;
+  flex: 0 1 auto;
+  margin: 0;
+  color: var(--tp-title);
+  font-family: "IBM Plex Sans", sans-serif;
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: 0;
+}
+
+.tenant-preferences-group__priority {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.tenant-preference-priority {
+  min-height: 36px;
+  padding: 7px 12px;
+  border: 1px solid var(--tp-line);
+  border-radius: 999px;
+  background: var(--tp-card);
+  color: var(--tp-title);
+  cursor: pointer;
+  font-family: "IBM Plex Sans", sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.tenant-preference-priority[aria-pressed="true"] {
+  border-color: var(--tp-accent);
+  background: #eaf2fc;
+  color: var(--tp-accent);
+}
+
+.tenant-preference-priority:focus-visible {
+  outline: 2px solid var(--tp-focus);
+  outline-offset: 2px;
+}
+
+.tenant-preference-priority:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.tenant-preferences-group__options {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 20px;
+}
+
+/* Option cards: borderless, soft, big curves. Transparent border is
+   reserved so the blue highlight does not shift the layout. */
+
+.tenant-preference-option {
+  display: flex;
+  width: auto;
+  min-width: 0;
+  min-height: 96px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px 20px;
+  border: 2px solid transparent;
+  border-radius: 30px;
+  background: var(--tp-card);
+  box-shadow: 0 2px 7.5px rgb(104 104 104 / 8%);
+  color: var(--tp-ink);
+  cursor: pointer;
+  font-family: "IBM Plex Sans", sans-serif;
+  font-size: 18px;
+  font-weight: 400;
+  line-height: normal;
+  letter-spacing: 0;
+  text-align: center;
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.tenant-preference-option:hover {
+  background: var(--tp-card);
+  box-shadow: 0 4px 12px rgb(104 104 104 / 13%);
+}
+
+.tenant-preference-option:disabled {
+  cursor: wait;
+  opacity: 0.55;
+}
+
+.tenant-preference-option:focus-visible {
+  outline: 2px solid var(--tp-focus);
+  outline-offset: 3px;
+}
+
+/* Selected: plain blue outline, nothing else */
+
+.tenant-preference-option[aria-pressed="true"] {
+  border-color: var(--tp-accent);
+}
+
+.tenant-preference-option__icon {
+  display: block;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+}
+
+.tenant-preference-option__copy {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+.tenant-preference-option__copy.has-note {
+  align-items: flex-start;
+  text-align: left;
+}
+
+.tenant-preference-option__note {
+  color: var(--tp-title);
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+.tenant-preferences-dialog__footer {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  justify-content: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+}
+
+.tenant-preferences-dialog__save-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 16px;
+  color: var(--tp-muted);
+  font-size: 13px;
+  line-height: 16px;
+  text-align: center;
+}
+
+.tenant-preferences-dialog__save-status svg {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2;
+}
+
+.tenant-preferences-dialog__spinner {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid #c9c7c4;
+  border-top-color: #777572;
+  border-radius: 50%;
+  animation: tp-spin 700ms linear infinite;
+}
+
+@keyframes tp-spin {
+  to { transform: rotate(360deg); }
+}
+
+.tenant-preferences-dialog__save-status[role="alert"] {
+  color: #b42318;
+}
+
+.tenant-preferences-dialog__done-button {
+  align-self: center;
+  min-width: 132px;
+}
+
+/* Mobile */
+
+@media (max-width: 700px) {
+  .tenant-preferences-dialog {
+    width: calc(100vw - 24px);
+    max-height: calc(100dvh - 24px);
+    padding: 44px 20px 36px;
+  }
+
+  .tenant-preferences-dialog__content {
+    max-height: calc(100dvh - 24px - 88px);
+    margin-top: 8px;
+    margin-right: -12px;
+    padding-right: 24px;
+  }
+
+  .tenant-preferences-dialog__close {
+    top: 12px;
+    right: 12px;
+    width: 36px;
+    height: 36px;
+  }
+
+  .tenant-preferences-dialog__content {
+    gap: 40px;
+  }
+
+  .tenant-preferences-dialog__header h2 {
+    font-size: 30px;
+  }
+
+  .tenant-preferences-dialog__header p {
+    text-wrap: balance;
+  }
+
+  .tenant-preferences-group {
+    gap: 16px;
+    padding: 22px 0;
+  }
+
+  .tenant-preferences-skeleton {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .tenant-preferences-skeleton__options {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .tenant-preferences-skeleton__options i:nth-child(n + 2) {
+    display: none;
+  }
+
+  .tenant-preferences-group h3 {
+    min-height: 0;
+    font-size: 20px;
+  }
+
+  .tenant-preferences-group__heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .tenant-preferences-group__priority {
+    width: 100%;
+  }
+
+  .tenant-preference-priority {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 7px 8px;
+  }
+
+  .tenant-preferences-group__options {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .tenant-preference-option {
+    min-height: 84px;
+    font-size: 16px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tenant-preferences-dialog[open] {
+    animation: none;
+  }
+
+  .tenant-preference-option {
+    transition: none;
+  }
+
+  .tenant-preferences-skeleton i,
+  .tenant-preferences-skeleton__heading,
+  .tenant-preferences-dialog__spinner {
+    animation-duration: 2.5s;
+  }
+}

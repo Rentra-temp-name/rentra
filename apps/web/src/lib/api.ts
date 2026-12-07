@@ -5,8 +5,123 @@ export type Profile = {
   display_name: string | null;
   whatsapp: string | null;
   active_role: ActiveRole | null;
+  avatar_url: string | null;
   created_at: string;
 };
+
+export type TenantPreferenceCategory =
+  | "tenant_type"
+  | "pets"
+  | "dietary"
+  | "parties"
+  | "smoking"
+  | "alcohol"
+  | "curfew"
+  | "visitors"
+  | "terrace_access"
+  | "religious_events";
+
+export type PreferencePriority = "must" | "nice";
+
+export type TenantPreferenceSelections = {
+  tenant_type: ("bachelors" | "family" | "all_allowed")[];
+  pets: ("yes" | "no")[];
+  dietary: ("non_veg_allowed" | "pure_veg_only")[];
+  parties: ("parties_allowed" | "small_gatherings_only" | "quiet_hours")[];
+  smoking: ("inside_allowed" | "balcony_outdoor_only" | "strictly_non_smoking")[];
+  alcohol: ("allowed" | "not_allowed")[];
+  curfew: ("no_curfew" | "strict_curfew" | "negotiable_curfew")[];
+  visitors: ("anytime" | "daytime_only_no_overnight" | "family_only_friends_restricted")[];
+  terrace_access: ("open_rooftop" | "fixed_hours_drying_only")[];
+  religious_events: ("small_pujas_allowed" | "fire_havan_restricted")[];
+};
+
+export type TenantPreferences = {
+  selections: TenantPreferenceSelections;
+  priorities: Partial<Record<TenantPreferenceCategory, PreferencePriority>>;
+};
+
+export type LandlordPreferences = {
+  selections: TenantPreferenceSelections;
+};
+
+export type OwnerListing = {
+  id: string;
+  title: string;
+  rent_amount: string;
+  point: { lat: number; lng: number };
+  location_label?: string | null;
+  status: "draft" | "active" | "rented" | "sold_out" | "unavailable" | "archived";
+  version: number;
+  created_at: string;
+  updated_at: string;
+  answers: Record<string, string[]>;
+  numeric: Record<string, string>;
+  floor_positions: number[];
+  extras_text?: string | null;
+  description?: string | null;
+  rooftop_access?: { mode: "open" | "restricted"; conditions: string | null } | null;
+  photos?: ListingPhoto[];
+};
+
+export type ListingPhoto = { id: string; position: number; width: number; height: number; original_url: string; thumb_url: string | null };
+
+export type ListingRegistryAttribute = {
+  id: string;
+  key: string;
+  type: "yes_no" | "single" | "multi";
+  pick_rule: "yes_no" | "single" | "multi";
+  is_active: boolean;
+  required_at_publish: boolean;
+  options: { id: string; label: string; sort_order: number; is_exclusive: boolean; is_active: boolean }[];
+};
+
+export type ListingRegistry = {
+  attributes: ListingRegistryAttribute[];
+  numeric_fields: { key: string; unit: string; is_active: boolean }[];
+};
+
+export type OwnerListingPatch = {
+  version: number;
+  title?: string;
+  rent_amount?: string;
+  point?: { lat: number; lng: number };
+  answers?: Record<string, string[]>;
+  numeric?: Record<string, number>;
+  floor_positions?: number[];
+  extras_text?: string | null;
+  description?: string | null;
+  location_label?: string | null;
+  rooftop_access?: { mode: "open" | "restricted"; conditions: string | null } | null;
+};
+
+export function emptyTenantPreferences(): TenantPreferences {
+  return {
+    selections: {
+      tenant_type: [],
+      pets: [],
+      dietary: [],
+      parties: [],
+      smoking: [],
+      alcohol: [],
+      curfew: [],
+      visitors: [],
+      terrace_access: [],
+      religious_events: [],
+    },
+    priorities: {},
+  };
+}
+
+export function emptyLandlordPreferences(): LandlordPreferences {
+  return { selections: emptyTenantPreferences().selections };
+}
+
+export async function getListingRegistry(): Promise<ListingRegistry> {
+  const response = await fetch(apiUrl("/registry"), { cache: "no-store" });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return (await response.json()) as ListingRegistry;
+}
 
 export class ApiError extends Error {
   constructor(message: string, public readonly status: number) {
@@ -24,10 +139,13 @@ function apiUrl(path: string): string {
 async function parseApiError(response: Response): Promise<string> {
   try {
     const body = (await response.json()) as {
-      detail?: { message?: string } | string;
+      detail?: { message?: string; missing?: string[] } | string;
       message?: string;
     };
-    if (typeof body.detail === "object" && body.detail?.message) return body.detail.message;
+    if (typeof body.detail === "object" && body.detail?.message) {
+      const missing = body.detail.missing?.map((key) => key.replace(/^attribute:|^numeric:/, "").replaceAll("_", " "));
+      return missing?.length ? `${body.detail.message}: ${missing.join(", ")}.` : body.detail.message;
+    }
     if (typeof body.detail === "string") return body.detail;
     if (body.message) return body.message;
   } catch {
@@ -45,6 +163,136 @@ export async function getMyProfile(accessToken: string): Promise<Profile> {
   return (await response.json()) as Profile;
 }
 
+export async function getMyTenantPreferences(accessToken: string): Promise<TenantPreferences> {
+  const response = await fetch(apiUrl("/me/preferences"), {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return (await response.json()) as TenantPreferences;
+}
+
+export async function saveMyTenantPreferences(
+  accessToken: string,
+  preferences: TenantPreferences,
+): Promise<TenantPreferences> {
+  const response = await fetch(apiUrl("/me/preferences"), {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(preferences),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return (await response.json()) as TenantPreferences;
+}
+
+export async function getMyLandlordPreferences(accessToken: string): Promise<LandlordPreferences> {
+  const response = await fetch(apiUrl("/me/landlord-preferences"), {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return (await response.json()) as LandlordPreferences;
+}
+
+export async function saveMyLandlordPreferences(
+  accessToken: string,
+  preferences: LandlordPreferences,
+): Promise<LandlordPreferences> {
+  const response = await fetch(apiUrl("/me/landlord-preferences"), {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(preferences),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return (await response.json()) as LandlordPreferences;
+}
+
+export async function getMyListings(accessToken: string): Promise<OwnerListing[]> {
+  const response = await fetch(apiUrl("/me/listings"), {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  const data = (await response.json()) as { listings: OwnerListing[] };
+  return data.listings;
+}
+
+export async function getMyListing(accessToken: string, id: string): Promise<OwnerListing> {
+  const response = await fetch(apiUrl(`/me/listings/${encodeURIComponent(id)}`), {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return (await response.json()) as OwnerListing;
+}
+
+export async function createMyListing(
+  accessToken: string,
+  listing: { title: string; rent_amount: string; point: { lat: number; lng: number }; description?: string; location_label?: string },
+): Promise<OwnerListing> {
+  const response = await fetch(apiUrl("/listings"), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify(listing),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return (await response.json()) as OwnerListing;
+}
+
+export async function updateMyListing(
+  accessToken: string,
+  id: string,
+  patch: OwnerListingPatch,
+): Promise<OwnerListing> {
+  const response = await fetch(apiUrl(`/listings/${encodeURIComponent(id)}`), {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return (await response.json()) as OwnerListing;
+}
+
+export async function publishMyListing(accessToken: string, id: string): Promise<OwnerListing> {
+  const response = await fetch(apiUrl(`/listings/${encodeURIComponent(id)}/publish`), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return (await response.json()) as OwnerListing;
+}
+
+export async function uploadMyListingPhoto(accessToken: string, id: string, file: File): Promise<ListingPhoto> {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await fetch(apiUrl(`/listings/${encodeURIComponent(id)}/photos`), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: form,
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return (await response.json()) as ListingPhoto;
+}
+
+export async function deleteMyListingPhoto(accessToken: string, id: string, photoId: string): Promise<void> {
+  const response = await fetch(apiUrl(`/listings/${encodeURIComponent(id)}/photos/${encodeURIComponent(photoId)}`), {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+}
+
 export function displayNameFromMetadata(metadata: Record<string, unknown> | null | undefined, email?: string | null): string | undefined {
   for (const key of ["full_name", "name", "display_name", "preferred_username"]) {
     const value = metadata?.[key];
@@ -54,9 +302,25 @@ export function displayNameFromMetadata(metadata: Record<string, unknown> | null
   return emailName ? emailName.slice(0, 120) : undefined;
 }
 
+export function googleAvatarFromMetadata(metadata: Record<string, unknown> | null | undefined): string | undefined {
+  for (const key of ["picture", "avatar_url"]) {
+    const value = metadata?.[key];
+    if (typeof value !== "string") continue;
+    try {
+      const url = new URL(value);
+      if (
+        url.protocol === "https:" &&
+        (url.hostname === "googleusercontent.com" || url.hostname.endsWith(".googleusercontent.com"))
+      ) return url.toString();
+    } catch {
+      // Ignore malformed provider metadata and use the initials fallback.
+    }
+  }
+}
+
 export async function updateMyProfile(
   accessToken: string,
-  updates: Partial<Pick<Profile, "display_name" | "whatsapp" | "active_role">>,
+  updates: Partial<Pick<Profile, "display_name" | "whatsapp" | "active_role" | "avatar_url">>,
 ): Promise<Profile> {
   const response = await fetch(apiUrl("/me"), {
     method: "PUT",

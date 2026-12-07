@@ -1,14 +1,56 @@
 import Link from "next/link";
 
 type AnimatedLinkButtonProps = {
-  href: string;
+  href?: string | null;
+  icon?: React.ReactNode;
   children: React.ReactNode;
+  variant?: "primary" | "outline";
+  size?: "default" | "contact";
+  className?: string;
+  target?: "_blank" | "_self";
+  rel?: string;
+  ariaLabel?: string;
+  onClick?: React.MouseEventHandler<HTMLButtonElement>;
 };
 
-export function AnimatedLinkButton({ href, children }: AnimatedLinkButtonProps) {
+export function AnimatedLinkButton({
+  href,
+  icon,
+  children,
+  variant = "primary",
+  size = "default",
+  className = "",
+  target,
+  rel,
+  ariaLabel,
+  onClick,
+}: AnimatedLinkButtonProps) {
+  const classes = ["tenant-button", `tenant-button--${variant}`, `tenant-button--${size}`, className]
+    .filter(Boolean)
+    .join(" ");
+  const content = <span className="tenant-button__content">{icon}{children}</span>;
+
+  if (!href) {
+    return (
+      <button
+        className={classes}
+        type="button"
+        aria-disabled={onClick ? undefined : "true"}
+        aria-label={ariaLabel}
+        onClick={onClick ?? ((event) => event.preventDefault())}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  if (/^(https?:|tel:|mailto:)/i.test(href)) {
+    return <a className={classes} href={href} target={target} rel={rel} aria-label={ariaLabel}>{content}</a>;
+  }
+
   return (
-    <Link className="tenant-button" href={href}>
-      <span>{children}</span>
+    <Link className={classes} href={href} target={target} rel={rel} aria-label={ariaLabel}>
+      {content}
     </Link>
   );
 }

@@ -9,11 +9,20 @@ All application tables live in the private `app` schema. PostgREST does not expo
 ### `app.profiles`
 
 - `id` — primary key and foreign key to `auth.users(id)`, `ON DELETE CASCADE`
-- `display_name`, `whatsapp`, `deletion_requested_at`, `created_at`
+- `display_name`, `whatsapp`, `active_role`, `avatar_url`, `deletion_requested_at`, `created_at`
+- `active_role` is selected during onboarding as `tenant` or `landlord` and stored here; it is a switchable UI mode, not authorization.
+- `avatar_url` stores the Google OAuth `picture` metadata URL when it is HTTPS on `googleusercontent.com`; otherwise it is null. The detail page falls back to initials from `display_name`.
 - WhatsApp is stored in normalized Nepal E.164 form.
 - Clearing WhatsApp through `PUT /me` requires confirmation and archives the owner's active, non-suspended listings. A suspended active listing prevents clearing; a profile trigger also blocks direct clearing while any active listing exists. Restoring a listing that was active, and reactivating, require WhatsApp.
 
-Public profile contacts are returned only if the profile owns a listing with `status = 'active'` and `suspended_at IS NULL`.
+### `app.tenant_preferences`
+
+- One row per profile, keyed by `user_id` and deleted with the profile.
+- Stores the tenant preferences dialog's selected option keys in a private JSONB object and records `updated_at`.
+- Access is through authenticated `GET/PUT /me/preferences`; the API validates the known groups/options and single-select/exclusive rules. RLS scopes reads and writes to the authenticated profile.
+- This saved profile data is separate from `app.requirements`, so changing dialog choices cannot erase numeric or must/nice matching requirements. The matching algorithm does not yet consume this preference object; landlord listing preferences still need their planned form and matching connection.
+
+Public profile fields (`display_name`, `whatsapp`, `active_role`, `avatar_url`) are returned only if the profile owns a listing with `status = 'active'` and `suspended_at IS NULL`.
 `app.get_connected_profile(p_other_id)` also exposes a profile through an existing connection: a listing owner can read the connector's profile regardless of listing status; a connector can read the owner only while that owner has a publicly visible connected listing. WhatsApp is read live and is null when not saved.
 
 ### `app.tenant_locations`
@@ -29,6 +38,8 @@ The tenant search point is rounded to a coarse grid before storage (never the ex
 Registry values are owner-managed and are not writable by landlords or `rentra_api`.
 `western_commodes` and `indian_squat_toilets` are retired inactive numeric fields; their listing and requirement references were removed.
 
+The registry catalog below preserves the original V1 seed for reference. The approved listing-detail field/input plan and target registry changes are documented separately in [Listing Detail Field and Icon Review](../design-system/listing-detail-icons.md); the user applied its forward migration to Supabase on 2026-11-19. A separate read-only check of the configured Supabase database found `app.profiles.avatar_url` absent; apply the profile migration `20261118130000_profile_google_avatar_and_public_role.sql` to align that database with the profile/API code.
+
 ## Listings
 
 ### `app.listings`
@@ -43,8 +54,14 @@ Registry values are owner-managed and are not writable by landlords or `rentra_a
 - `suspended_at`, `suspended_by`, `suspended_reason`
 - `version`, `created_at`, `updated_at`
 
-There is no description field. Location matching uses the listing point and the tenant search point/radius. A listing is public only while active and not suspended. Owners can read their own listings at every status and can write only their own through the versioned owner listing routes; submitted answer and numeric maps replace the full sets, and answer option keys are registry option labels. Point input uses `lat`/`lng`.
+There is no free-text description field. The detail-page “Description” section is a UI label for structured listing facts such as bedroom/bathroom counts and size. Location matching uses the listing point and the tenant search point/radius. A listing is public only while active and not suspended. Owners can read their own listings at every status and can write only their own through the versioned owner listing routes; submitted answer and numeric maps replace the full sets, and answer option keys are registry option labels. Point input uses `lat`/`lng`.
+
+Detail-page display grouping is not persisted: `tenant_type` stays the same registry attribute and matching key, but is presented under Preferences alongside housing rules. Property facts and amenities remain in their own display group. The detail UI shows submitted answers only, including an explicit negative answer when selected; unanswered optional values are not fabricated. If no amenity values are present, show an empty state/zero count.
+
+`profiles.active_role` remains the user's switchable tenant/landlord UI mode, selected during onboarding and already stored in the database. The detail page shows that current profile value as the lister role; do not create a separate listing role. The public profile function returns it with display name, phone, and `avatar_url` for active listing owners only. Google OAuth `picture` metadata is persisted as `avatar_url`; when absent, the UI derives initials from `display_name`.
 `size_value` is stored in square feet only; `app.listings` has no `size_unit` column.
+
+The applied target migration adds optional `listings.extras_text`, `app.listing_floor_positions` for ordered unique floor numbers (0 is ground), and `app.listing_rooftop_access` for open/restricted mode and restricted-access conditions. Owner PATCH and listing-detail responses include these values. The migration retains retired registry/answer history and archives affected tenant requirements before changing matching choices; details and migration semantics are in the [field/icon plan](../design-system/listing-detail-icons.md).
 
 ### Listing children
 

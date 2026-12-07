@@ -2,14 +2,18 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
-import { Bell, Bookmark, House, LogOut, MapPinSearch, UserRound, type LucideIcon } from "lucide-react";
+import { useRef, useState } from "react";
+import { Bell, Bookmark, Building2, CirclePlus, HeartHandshake, House, LogOut, MapPinSearch, Palette, UserRound, type LucideIcon } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { TenantPreferencesDialog } from "@/components/tenant-preferences-dialog";
+import { LandlordPreferencesDialog } from "@/components/landlord-preferences-dialog";
+import type { ActiveRole } from "@/lib/api";
 import "./app-shell-overrides.css";
 
 type AppShellProps = {
   children: React.ReactNode;
   signedIn: boolean;
+  activeRole: ActiveRole;
 };
 
 type NavItem = {
@@ -20,12 +24,20 @@ type NavItem = {
   matchPaths?: string[];
 };
 
-export function AppShell({ children, signedIn }: AppShellProps) {
+export function AppShell({ children, signedIn, activeRole }: AppShellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState("");
-  const navItems: NavItem[] = [
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement>(null);
+  const navItems: NavItem[] = activeRole === "landlord" ? [
+    { label: "Home", href: "/app", Icon: House },
+    { label: "Your listings", href: "/landlord/listings", Icon: Building2, matchPrefix: true },
+    { label: "Add Property", href: "/list", Icon: CirclePlus },
+    { label: "Matches", href: "/matches", Icon: HeartHandshake },
+  ] : [
     { label: "Home", href: signedIn ? "/app" : "/rent", Icon: House, matchPrefix: true },
     { label: "Map search", href: "/map", Icon: MapPinSearch, matchPrefix: true, matchPaths: signedIn ? ["/rent"] : [] },
     { label: "Saved listings", href: "/saved", Icon: Bookmark, matchPrefix: true },
@@ -51,7 +63,14 @@ export function AppShell({ children, signedIn }: AppShellProps) {
   }
 
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      onClick={(event) => {
+        if (profileMenuOpen && !profileMenuRef.current?.contains(event.target as Node)) {
+          setProfileMenuOpen(false);
+        }
+      }}
+    >
       <aside className="app-sidebar" data-expanded={expanded} aria-label="Main navigation">
         <button
           className="sidebar-logo sidebar-logo--text"
@@ -97,26 +116,56 @@ export function AppShell({ children, signedIn }: AppShellProps) {
               </Link>
             );
           })}
-          <button className="sidebar-link" type="button" aria-label="Notifications" title="Notifications">
+          <Link className={`sidebar-link${pathname === "/notifications" ? " is-active" : ""}`} href="/notifications" aria-label="Notifications" title="Notifications" aria-current={pathname === "/notifications" ? "page" : undefined}>
             <Bell className="sidebar-icon sidebar-icon--notification" aria-hidden="true" strokeWidth={1.4} />
             <span className="sidebar-link-label" aria-hidden={!expanded}>Notifications</span>
-          </button>
+          </Link>
         </nav>
-        <div className="sidebar-user-wrap">
+        <div
+          ref={profileMenuRef}
+          className="sidebar-user-wrap"
+          data-menu-open={profileMenuOpen}
+          onMouseEnter={() => setProfileMenuOpen(true)}
+          onMouseLeave={(event) => {
+            if (!event.currentTarget.contains(document.activeElement)) setProfileMenuOpen(false);
+          }}
+          onFocus={() => setProfileMenuOpen(true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setProfileMenuOpen(false);
+          }}
+          onKeyDown={(event) => { if (event.key === "Escape") setProfileMenuOpen(false); }}
+        >
           {signedIn ? (
             <>
-              <Link
-                className={`sidebar-link sidebar-user${pathname === "/account" || pathname.startsWith("/account/") ? " is-active" : ""}`}
-                href="/account"
+              <button
+                className={`sidebar-link sidebar-user sidebar-user-trigger${pathname === "/account" || pathname.startsWith("/account/") ? " is-active" : ""}`}
                 aria-label="Account"
-                aria-current={pathname === "/account" || pathname.startsWith("/account/") ? "page" : undefined}
+                aria-haspopup="true"
+                aria-expanded={profileMenuOpen}
                 title={!expanded ? "Account" : undefined}
+                type="button"
+                onClick={() => setProfileMenuOpen((value) => !value)}
               >
                 <UserRound className="sidebar-icon sidebar-icon--account" aria-hidden="true" strokeWidth={1.7} />
                 <span className="sidebar-link-label" aria-hidden={!expanded}>Account</span>
-              </Link>
-              <div className="sidebar-logout-popup" role="menu">
-                <button className="sidebar-logout-btn" type="button" onClick={signOut} role="menuitem">
+              </button>
+              <div className="sidebar-logout-popup" aria-label="Account menu">
+                <Link className="sidebar-logout-btn" href="/account" onClick={() => setProfileMenuOpen(false)}>
+                  <UserRound aria-hidden="true" />
+                  Account
+                </Link>
+                <button
+                  className="sidebar-logout-btn"
+                  type="button"
+                  onClick={() => {
+                    setProfileMenuOpen(false);
+                    setPreferencesOpen(true);
+                  }}
+                >
+                  <Palette aria-hidden="true" />
+                  Preferences
+                </button>
+                <button className="sidebar-logout-btn" type="button" onClick={signOut}>
                   <LogOut aria-hidden="true" />
                   Log out
                 </button>
@@ -135,6 +184,9 @@ export function AppShell({ children, signedIn }: AppShellProps) {
         {error ? <p className="shell-error" role="alert">{error}</p> : null}
         <main className="app-content">{children}</main>
       </div>
+      {activeRole === "landlord"
+        ? <LandlordPreferencesDialog open={preferencesOpen} onClose={() => setPreferencesOpen(false)} />
+        : <TenantPreferencesDialog open={preferencesOpen} onClose={() => setPreferencesOpen(false)} />}
     </div>
   );
 }

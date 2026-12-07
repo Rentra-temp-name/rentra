@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { ListingDraftForm } from "@/components/listing-draft-form";
+
 export default function ListPage() {
-  return <section className="simple-page"><p className="eyebrow">For landlords</p><h1>List a property</h1><p>Sign-in and listing creation will be connected after Supabase authentication is configured.</p></section>;
+  return <Suspense fallback={<section className="listing-flow-state">Preparing your listing flow…</section>}><ListingDraftForm /></Suspense>;
 }

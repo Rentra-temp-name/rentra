@@ -8,10 +8,11 @@ import logging
 import math
 import threading
 import time
+from functools import lru_cache
 from datetime import datetime, timezone
 from io import BytesIO
 from typing import Annotated, Any, AsyncGenerator, Literal
-from urllib.parse import quote, urljoin
+from urllib.parse import quote, urljoin, urlsplit
 import re
 import uuid
 from decimal import Decimal
@@ -187,6 +188,8 @@ async def limit_public_reads(request: Request, call_next):
             )
     is_write = request.method in {"POST", "PATCH", "DELETE", "PUT"} and (
         path == "/me/requirements" or
+        path == "/me/preferences" or
+        path == "/me/landlord-preferences" or
         (path == "/me" and request.method in {"PUT", "DELETE"}) or
         path == "/listings" or (path.startswith("/listings/") and not path.endswith("/connect"))
     )
@@ -195,6 +198,8 @@ async def limit_public_reads(request: Request, call_next):
         or path.startswith("/listings/")
         or path == "/me/connections"
         or path.startswith("/me/connections/profile/")
+        or path == "/me/preferences"
+        or path == "/me/landlord-preferences"
         or path == "/me/notifications"
         or path == "/me/saved"
         or path == "/admin/reports"
@@ -303,7 +308,10 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 
 def get_db_connection() -> psycopg.Connection:
     """Return a new database connection configured for rentra_api."""
-    return psycopg.connect(get_settings().DATABASE_URL)
+    # Supabase DATABASE_URL uses PgBouncer transaction pooling. Disable
+    # per-connection prepared statements so another client session cannot
+    # collide with Psycopg's generated `_pg3_*` statement names.
+    return psycopg.connect(get_settings().DATABASE_URL, prepare_threshold=None)
 
 
 @app.get("/health", tags=["health"])
@@ -391,6 +399,7 @@ class ProfileUpdate(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
     whatsapp: str | None = Field(default=None, max_length=16)
     active_role: Literal["tenant", "landlord"] | None = None
+    avatar_url: str | None = Field(default=None, max_length=2048)
     confirm: bool = False
 
     @field_validator("whatsapp")
@@ -413,6 +422,29 @@ class ProfileUpdate(BaseModel):
         if not re.fullmatch(r"\+977[1-9][0-9]{7,9}", normalized):
             raise ValueError("whatsapp must be a valid Nepal phone number")
         return normalized
+
+    @field_validator("avatar_url")
+    @classmethod
+    def validate_google_avatar_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        try:
+            parsed = urlsplit(value)
+            host = (parsed.hostname or "").lower()
+        except ValueError as exc:
+            raise ValueError("avatar_url must be a Google profile image URL") from exc
+        if (
+            parsed.scheme != "https"
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.port not in (None, 443)
+            or not (host == "googleusercontent.com" or host.endswith(".googleusercontent.com"))
+        ):
+            raise ValueError("avatar_url must be a Google profile image URL")
+        return value
 
     @model_validator(mode="after")
     def confirm_only_for_whatsapp_clear(self) -> "ProfileUpdate":
@@ -453,7 +485,7 @@ def get_current_profile(
                     (uid,),
                 )
                 cur.execute(
-                    """SELECT id, display_name, whatsapp, active_role, deletion_requested_at, created_at
+                    """SELECT id, display_name, whatsapp, active_role, avatar_url, deletion_requested_at, created_at
                        FROM app.profiles WHERE id = %s""",
                     (uid,),
                 )
@@ -469,7 +501,7 @@ def get_current_profile(
 
     if row is None:
         raise HTTPException(status_code=401, detail="Profile unavailable")
-    profile = dict(zip(("id", "display_name", "whatsapp", "active_role", "deletion_requested_at", "created_at"), row))
+    profile = dict(zip(("id", "display_name", "whatsapp", "active_role", "avatar_url", "deletion_requested_at", "created_at"), row))
     if profile["deletion_requested_at"] is not None:
         raise AccountDeletionRequested()
     return profile
@@ -481,6 +513,7 @@ def profile_json(profile: dict[str, Any]) -> dict[str, Any]:
         "display_name": profile["display_name"],
         "whatsapp": profile["whatsapp"],
         "active_role": profile["active_role"],
+        "avatar_url": profile["avatar_url"],
         "created_at": profile["created_at"].isoformat(),
     }
 
@@ -504,6 +537,8 @@ class ListingCreate(BaseModel):
     title: str = Field(min_length=1, max_length=500)
     rent_amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     point: ListingPointInput
+    description: str | None = Field(default=None, max_length=3000)
+    location_label: str | None = Field(default=None, max_length=180)
 
     @field_validator("title")
     @classmethod
@@ -511,6 +546,46 @@ class ListingCreate(BaseModel):
         if not value.strip():
             raise ValueError("title must not be blank")
         return value.strip()
+
+    @field_validator("description")
+    @classmethod
+    def normalize_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+    @field_validator("location_label")
+    @classmethod
+    def normalize_location_label(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+
+class RooftopAccessInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["open", "restricted"]
+    conditions: str | None = Field(default=None, max_length=500)
+
+    @field_validator("conditions")
+    @classmethod
+    def normalize_conditions(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+    @model_validator(mode="after")
+    def conditions_match_mode(self) -> "RooftopAccessInput":
+        if self.mode == "restricted" and not self.conditions:
+            raise ValueError("restricted rooftop access needs conditions")
+        if self.mode == "open" and self.conditions is not None:
+            raise ValueError("open rooftop access cannot include restriction conditions")
+        return self
+
 
 class ListingPatch(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
@@ -521,6 +596,11 @@ class ListingPatch(BaseModel):
     point: ListingPointInput | None = None
     answers: dict[str, list[str] | str] | None = None
     numeric: dict[str, float] | None = None
+    floor_positions: list[Annotated[int, Field(strict=True, ge=0, le=200)]] | None = Field(default=None, max_length=50)
+    extras_text: str | None = Field(default=None, max_length=1000)
+    description: str | None = Field(default=None, max_length=3000)
+    location_label: str | None = Field(default=None, max_length=180)
+    rooftop_access: RooftopAccessInput | None = None
 
     @field_validator("title")
     @classmethod
@@ -528,6 +608,37 @@ class ListingPatch(BaseModel):
         if value is not None and not value.strip():
             raise ValueError("title must not be blank")
         return value.strip() if value is not None else None
+
+    @field_validator("floor_positions")
+    @classmethod
+    def unique_floor_positions(cls, value: list[int] | None) -> list[int] | None:
+        if value is not None and len(value) != len(set(value)):
+            raise ValueError("floor positions must be unique")
+        return value
+
+    @field_validator("extras_text")
+    @classmethod
+    def normalize_extras_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+    @field_validator("description")
+    @classmethod
+    def normalize_description(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+    @field_validator("location_label")
+    @classmethod
+    def normalize_location_label(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
 
     @model_validator(mode="after")
     def has_patch_fields(self) -> "ListingPatch":
@@ -575,6 +686,95 @@ class RequirementsInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     attributes: dict[str, dict[str, Literal["must", "nice"]]] = Field(default_factory=dict)
     numeric: dict[str, RequirementNumericInput] = Field(default_factory=dict)
+
+
+class TenantPreferenceSelections(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tenant_type: list[Literal["bachelors", "family", "all_allowed"]] = Field(
+        default_factory=list
+    )
+    pets: list[Literal["yes", "no"]] = Field(default_factory=list)
+    dietary: list[Literal["non_veg_allowed", "pure_veg_only"]] = Field(default_factory=list)
+    parties: list[Literal["parties_allowed", "small_gatherings_only", "quiet_hours"]] = Field(
+        default_factory=list
+    )
+    smoking: list[Literal["inside_allowed", "balcony_outdoor_only", "strictly_non_smoking"]] = Field(
+        default_factory=list
+    )
+    alcohol: list[Literal["allowed", "not_allowed"]] = Field(default_factory=list)
+    curfew: list[Literal["no_curfew", "strict_curfew", "negotiable_curfew"]] = Field(
+        default_factory=list
+    )
+    visitors: list[
+        Literal["anytime", "daytime_only_no_overnight", "family_only_friends_restricted"]
+    ] = Field(default_factory=list)
+    terrace_access: list[Literal["open_rooftop", "fixed_hours_drying_only"]] = Field(
+        default_factory=list
+    )
+    religious_events: list[Literal["small_pujas_allowed", "fire_havan_restricted"]] = Field(
+        default_factory=list
+    )
+
+    @model_validator(mode="after")
+    def enforce_selection_rules(self) -> "TenantPreferenceSelections":
+        single_select_groups = (
+            "pets", "dietary", "parties", "smoking", "alcohol", "curfew",
+            "visitors", "terrace_access", "religious_events",
+        )
+        for group in ("tenant_type", *single_select_groups):
+            values = getattr(self, group)
+            if len(values) != len(set(values)):
+                raise ValueError(f"{group} selections must be unique")
+        if any(len(getattr(self, group)) > 1 for group in single_select_groups):
+            raise ValueError("Only one option may be selected for each preference")
+        if "all_allowed" in self.tenant_type and len(self.tenant_type) != 1:
+            raise ValueError("all_allowed cannot be combined with other tenant types")
+        return self
+
+
+TENANT_PREFERENCE_KEYS = tuple(TenantPreferenceSelections.model_fields)
+TENANT_PREFERENCE_OPTIONS = {
+    "tenant_type": {"bachelors", "family", "all_allowed"},
+    "pets": {"yes", "no"},
+    "dietary": {"non_veg_allowed", "pure_veg_only"},
+    "parties": {"parties_allowed", "small_gatherings_only", "quiet_hours"},
+    "smoking": {"inside_allowed", "balcony_outdoor_only", "strictly_non_smoking"},
+    "alcohol": {"allowed", "not_allowed"},
+    "curfew": {"no_curfew", "strict_curfew", "negotiable_curfew"},
+    "visitors": {"anytime", "daytime_only_no_overnight", "family_only_friends_restricted"},
+    "terrace_access": {"open_rooftop", "fixed_hours_drying_only"},
+    "religious_events": {"small_pujas_allowed", "fire_havan_restricted"},
+}
+
+
+class TenantPreferences(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    selections: TenantPreferenceSelections = Field(default_factory=TenantPreferenceSelections)
+    priorities: dict[
+        Literal[
+            "tenant_type", "pets", "dietary", "parties", "smoking", "alcohol",
+            "curfew", "visitors", "terrace_access", "religious_events",
+        ],
+        Literal["must", "nice"],
+    ] = Field(default_factory=dict)
+
+    @model_validator(mode="before")
+    @classmethod
+    def support_earlier_saved_selections(cls, value: Any) -> Any:
+        """Read the previous flat JSON shape without losing saved option choices."""
+        if not isinstance(value, dict) or "selections" in value or "priorities" in value:
+            return value
+        if set(value).issubset(TENANT_PREFERENCE_KEYS):
+            return {"selections": value, "priorities": {}}
+        return value
+
+
+class LandlordPreferences(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    selections: TenantPreferenceSelections = Field(default_factory=TenantPreferenceSelections)
 
 
 class MatchesResponse(StrictResponse):
@@ -774,7 +974,7 @@ def update_me(
     profile: Annotated[dict[str, Any], Depends(get_current_profile)],
 ) -> dict[str, Any]:
     """Update only explicitly supplied allowlisted profile fields."""
-    fields = update.model_fields_set & {"display_name", "whatsapp", "active_role"}
+    fields = update.model_fields_set & {"display_name", "whatsapp", "active_role", "avatar_url"}
     uid = str(profile["id"])
     clearing_whatsapp = "whatsapp" in update.model_fields_set and update.whatsapp is None
     if fields:
@@ -799,7 +999,7 @@ def update_me(
                     assignments = ", ".join(f"{field} = %s" for field in sorted(fields))
                     values = [getattr(update, field) for field in sorted(fields)]
                     cur.execute(
-                        f"UPDATE app.profiles SET {assignments} WHERE id = %s RETURNING id, display_name, whatsapp, active_role, deletion_requested_at, created_at",
+                        f"UPDATE app.profiles SET {assignments} WHERE id = %s RETURNING id, display_name, whatsapp, active_role, avatar_url, deletion_requested_at, created_at",
                         (*values, uid),
                     )
                     row = cur.fetchone()
@@ -830,7 +1030,7 @@ def update_me(
 
         if row is None:
             raise HTTPException(status_code=404, detail="Profile not found")
-        return profile_json(dict(zip(("id", "display_name", "whatsapp", "active_role", "deletion_requested_at", "created_at"), row)))
+        return profile_json(dict(zip(("id", "display_name", "whatsapp", "active_role", "avatar_url", "deletion_requested_at", "created_at"), row)))
     return profile_json(profile)
 
 
@@ -877,13 +1077,13 @@ def read_public_profile(profile_id: UUID) -> dict[str, Any]:
     with get_db_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT display_name, whatsapp FROM app.get_public_profile(%s)",
+                "SELECT display_name, whatsapp, active_role, avatar_url FROM app.get_public_profile(%s)",
                 (str(profile_id),),
             )
             row = cur.fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Profile not found")
-    return {"display_name": row[0], "whatsapp": row[1]}
+    return {"display_name": row[0], "whatsapp": row[1], "active_role": row[2], "avatar_url": row[3]}
 
 
 @app.get("/registry")
@@ -1053,16 +1253,66 @@ def update_my_locations(
 
 
 def _listing_result(row: tuple[Any, ...]) -> dict[str, Any]:
-    listing_id, title, rent_amount, latitude, longitude, display_name, whatsapp, created_at = row
-    return {
+    listing_id, title, rent_amount, latitude, longitude, display_name, whatsapp, active_role, avatar_url, created_at = row[:10]
+    result = {
         "id": str(listing_id),
         "title": title,
         "rent_amount": str(rent_amount),
         "point": {"latitude": float(latitude), "longitude": float(longitude)},
         "display_name": display_name,
         "whatsapp": whatsapp,
+        "active_role": active_role,
+        "avatar_url": avatar_url,
         "created_at": created_at.isoformat(),
     }
+    if len(row) == 11:
+        result["location_label"] = row[10] or _listing_locality(float(latitude), float(longitude))
+    elif len(row) > 10:
+        result["extras_text"] = row[10]
+    if len(row) > 11:
+        result["description"] = row[11]
+    if len(row) > 11:
+        result["location_label"] = row[12] if len(row) > 12 and row[12] else _listing_locality(float(latitude), float(longitude))
+    elif len(row) < 11:
+        result["location_label"] = _listing_locality(float(latitude), float(longitude))
+    return result
+
+
+@lru_cache(maxsize=512)
+def _listing_locality(latitude: float, longitude: float) -> str | None:
+    """Resolve a public listing pin to a compact locality label; cache successful lookups per API process."""
+    api_key = get_settings().google_maps_key
+    if not api_key:
+        return None
+    try:
+        response = httpx.get(
+            "https://maps.googleapis.com/maps/api/geocode/json",
+            params={"latlng": f"{latitude},{longitude}", "key": api_key, "language": "en"},
+            timeout=3.0,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        if payload.get("status") != "OK":
+            return None
+        components = payload.get("results", [{}])[0].get("address_components", [])
+        by_type = {
+            kind: component.get("long_name")
+            for component in components
+            for kind in component.get("types", [])
+        }
+        locality = (
+            by_type.get("sublocality_level_1")
+            or by_type.get("neighborhood")
+            or by_type.get("locality")
+            or by_type.get("administrative_area_level_3")
+        )
+        district = by_type.get("administrative_area_level_2") or by_type.get("locality")
+        if locality and district and locality.casefold() != district.casefold():
+            return f"{locality}, {district}"
+        return locality or district
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+        logger.warning("Listing locality lookup failed")
+        return None
 
 
 def _encode_listing_cursor(rent_amount: str, listing_id: Any) -> str:
@@ -1103,7 +1353,19 @@ def _decode_feed_cursor(cursor: str | None) -> tuple[datetime | None, UUID | Non
 PUBLIC_LISTING_SELECT = """SELECT listing.id, listing.title, listing.rent_amount,
        extensions.st_y(listing.point::extensions.geometry),
        extensions.st_x(listing.point::extensions.geometry),
-       public_profile.display_name, public_profile.whatsapp, listing.created_at
+       public_profile.display_name, public_profile.whatsapp,
+       public_profile.active_role, public_profile.avatar_url, listing.created_at,
+       listing.location_label
+FROM app.listings AS listing
+CROSS JOIN LATERAL app.get_public_profile(listing.owner_id) AS public_profile
+WHERE listing.status = 'active' AND listing.suspended_at IS NULL"""
+
+PUBLIC_LISTING_DETAIL_SELECT = """SELECT listing.id, listing.title, listing.rent_amount,
+       extensions.st_y(listing.point::extensions.geometry),
+       extensions.st_x(listing.point::extensions.geometry),
+       public_profile.display_name, public_profile.whatsapp,
+       public_profile.active_role, public_profile.avatar_url, listing.created_at,
+       listing.extras_text, listing.description, listing.location_label
 FROM app.listings AS listing
 CROSS JOIN LATERAL app.get_public_profile(listing.owner_id) AS public_profile
 WHERE listing.status = 'active' AND listing.suspended_at IS NULL"""
@@ -1273,10 +1535,14 @@ def _normalize_photo(data: bytes) -> tuple[bytes, bytes, int, int, str]:
 
 def _storage_headers(content_type: str | None = None) -> dict[str, str]:
     settings = get_settings()
+    api_key = settings.SUPABASE_SERVICE_ROLE_KEY
     headers = {
-        "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
-        "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
+        "apikey": api_key,
     }
+    # New Supabase secret API keys are API keys, not JWTs. Sending one as a
+    # bearer token makes Storage reject it during JWT signature verification.
+    if not api_key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {api_key}"
     if content_type is not None:
         headers["Content-Type"] = content_type
         headers["x-upsert"] = "false"
@@ -1319,6 +1585,21 @@ def _storage_upload(path: str, data: bytes, content_type: str) -> None:
             _storage_object_url(path), headers=_storage_headers(content_type), content=data, timeout=30
         )
         if not response.is_success:
+            upstream_error = "unknown"
+            try:
+                payload = response.json()
+                if isinstance(payload, dict):
+                    upstream_error = str(payload.get("message") or payload.get("error") or "unknown")[:120]
+            except Exception:
+                pass
+            logger.warning(
+                "photo_storage_upload_rejected",
+                extra={
+                    "event": "photo_storage_upload_rejected",
+                    "upstream_status": response.status_code,
+                    "upstream_error": upstream_error,
+                },
+            )
             raise RuntimeError("storage upload failed")
     except Exception:
         raise _photo_error(503, "PHOTO_STORAGE_UNAVAILABLE", "Photo storage unavailable") from None
@@ -1362,7 +1643,7 @@ def _owned_listing_json(conn: psycopg.Connection, owner_id: str, listing_id: str
                   extensions.st_x(listing.point::extensions.geometry), listing.status,
                   listing.version, listing.created_at, listing.updated_at,
                   listing.archived_from_status, listing.archived_at,
-                  listing.status_changed_at
+                  listing.status_changed_at, listing.extras_text, listing.description, listing.location_label
            FROM app.listings AS listing
            WHERE listing.id = %s AND listing.owner_id = %s""",
         (listing_id, owner_id),
@@ -1377,7 +1658,7 @@ def _owned_listing_json(conn: psycopg.Connection, owner_id: str, listing_id: str
            WHERE answer.listing_id = %s AND EXISTS (
                SELECT 1 FROM app.listings AS listing
                WHERE listing.id = answer.listing_id AND listing.owner_id = %s
-           )
+           ) AND attribute.is_active AND option.is_active
            ORDER BY attribute.key, option.sort_order""",
         (listing_id, owner_id),
     ).fetchall()
@@ -1391,19 +1672,36 @@ def _owned_listing_json(conn: psycopg.Connection, owner_id: str, listing_id: str
            ORDER BY numeric_value.field""",
         (listing_id, owner_id),
     ).fetchall()
+    floor_positions = conn.execute(
+        "SELECT floor_number FROM app.listing_floor_positions WHERE listing_id = %s ORDER BY position",
+        (listing_id,),
+    ).fetchall()
+    rooftop_access = conn.execute(
+        "SELECT access_mode, conditions FROM app.listing_rooftop_access WHERE listing_id = %s",
+        (listing_id,),
+    ).fetchone()
     answer_map: dict[str, list[str]] = {}
     for attribute_key, option_key in answers:
         answer_map.setdefault(attribute_key, []).append(option_key)
     return {
         "id": str(row[0]), "title": row[1], "rent_amount": str(row[2]),
         "point": {"lat": float(row[3]), "lng": float(row[4])},
+        "location_label": row[14] or _listing_locality(float(row[3]), float(row[4])),
         "status": row[5], "version": row[6],
         "created_at": row[7].isoformat(), "updated_at": row[8].isoformat(),
         "archived_from_status": row[9],
         "archived_at": row[10].isoformat() if row[10] else None,
         "status_changed_at": row[11].isoformat(),
+        "extras_text": row[12],
+        "description": row[13],
         "answers": answer_map,
         "numeric": {key: str(value) for key, value in numeric},
+        "floor_positions": [floor[0] for floor in floor_positions],
+        "rooftop_access": (
+            {"mode": rooftop_access[0], "conditions": rooftop_access[1]}
+            if rooftop_access is not None else None
+        ),
+        "photos": _listing_photos_json(conn, listing_id),
     }
 
 
@@ -1488,12 +1786,13 @@ def create_listing(
                     detail={"code": "DRAFT_LIMIT", "message": "Maximum number of drafts reached"},
                 )
             listing_id = conn.execute(
-                """INSERT INTO app.listings (owner_id, title, rent_amount, point)
+                """INSERT INTO app.listings (owner_id, title, rent_amount, point, description, location_label)
                    VALUES (%s, %s, %s,
-                     extensions.st_setsrid(extensions.st_makepoint(%s, %s), 4326)::extensions.geography)
+                     extensions.st_setsrid(extensions.st_makepoint(%s, %s), 4326)::extensions.geography,
+                     %s, %s)
                    RETURNING id""",
                 (owner_id, body.title, body.rent_amount,
-                 body.point.lng, body.point.lat),
+                 body.point.lng, body.point.lat, body.description, body.location_label),
             ).fetchone()[0]
             return _owned_listing_json(conn, owner_id, str(listing_id))
     except HTTPException:
@@ -1734,6 +2033,15 @@ def patch_listing(
             if "point" in explicitly_set:
                 assignments.append("point = extensions.st_setsrid(extensions.st_makepoint(%s, %s), 4326)::extensions.geography")
                 values.extend((body.point.lng, body.point.lat))
+            if "extras_text" in explicitly_set:
+                assignments.append("extras_text = %s")
+                values.append(body.extras_text)
+            if "description" in explicitly_set:
+                assignments.append("description = %s")
+                values.append(body.description)
+            if "location_label" in explicitly_set:
+                assignments.append("location_label = %s")
+                values.append(body.location_label)
             if assignments:
                 conn.execute(
                     f"UPDATE app.listings SET {', '.join(assignments)} WHERE id = %s AND owner_id = %s",
@@ -1783,6 +2091,56 @@ def patch_listing(
                                          WHERE listing.id = %s AND listing.owner_id = %s)""",
                         (listing_id, value, field, listing_id, owner_id),
                     )
+
+            if "floor_positions" in explicitly_set:
+                conn.execute("DELETE FROM app.listing_floor_positions WHERE listing_id = %s", (listing_id,))
+                for position, floor_number in enumerate(body.floor_positions or [], start=1):
+                    conn.execute(
+                        "INSERT INTO app.listing_floor_positions (listing_id, position, floor_number) VALUES (%s, %s, %s)",
+                        (listing_id, position, floor_number),
+                    )
+
+            if "answers" in explicitly_set or "rooftop_access" in explicitly_set:
+                rooftop_answer = conn.execute(
+                    """SELECT option.label
+                       FROM app.listing_answers AS answer
+                       JOIN app.attributes AS attribute ON attribute.id = answer.attribute_id
+                       JOIN app.attribute_options AS option ON option.id = answer.option_id
+                       WHERE answer.listing_id = %s AND attribute.key = 'private_rooftop_terrace'
+                         AND attribute.is_active AND option.is_active""",
+                    (listing_id,),
+                ).fetchone()
+                rooftop_enabled = rooftop_answer is not None and rooftop_answer[0] == "yes"
+                if not rooftop_enabled:
+                    if body.rooftop_access is not None:
+                        raise HTTPException(
+                            status_code=422,
+                            detail={"code": "ROOFTOP_ACCESS_NOT_ENABLED", "message": "Select rooftop access before setting its access options"},
+                        )
+                    conn.execute("DELETE FROM app.listing_rooftop_access WHERE listing_id = %s", (listing_id,))
+                elif "rooftop_access" in explicitly_set and body.rooftop_access is None:
+                    raise HTTPException(
+                        status_code=422,
+                        detail={"code": "ROOFTOP_ACCESS_REQUIRED", "message": "Choose open or restricted rooftop access"},
+                    )
+                elif body.rooftop_access is not None:
+                    conn.execute(
+                        """INSERT INTO app.listing_rooftop_access (listing_id, access_mode, conditions)
+                           VALUES (%s, %s, %s)
+                           ON CONFLICT (listing_id) DO UPDATE
+                           SET access_mode = EXCLUDED.access_mode, conditions = EXCLUDED.conditions""",
+                        (listing_id, body.rooftop_access.mode, body.rooftop_access.conditions),
+                    )
+                else:
+                    has_rooftop_config = conn.execute(
+                        "SELECT 1 FROM app.listing_rooftop_access WHERE listing_id = %s",
+                        (listing_id,),
+                    ).fetchone()
+                    if rooftop_enabled and has_rooftop_config is None:
+                        raise HTTPException(
+                            status_code=422,
+                            detail={"code": "ROOFTOP_ACCESS_REQUIRED", "message": "Choose open or restricted rooftop access"},
+                        )
             return _owned_listing_json(conn, owner_id, listing_id)
     except HTTPException:
         raise
@@ -2080,6 +2438,24 @@ def save_listing(
     return {"listing_id": listing_id, "saved": True}
 
 
+@app.get("/listings/{listing_ref}/save", response_model=SaveListingResponse)
+def read_listing_saved_state(
+    listing_ref: str,
+    profile: Annotated[dict[str, Any], Depends(get_current_profile)],
+) -> dict[str, Any]:
+    listing_id = _step8_listing_id(listing_ref)
+    try:
+        with get_db_connection() as conn:
+            conn.execute("SELECT set_config('app.user_id', %s, true)", (str(profile["id"]),))
+            saved = conn.execute(
+                "SELECT EXISTS (SELECT 1 FROM app.saved_listings WHERE listing_id = %s)",
+                (listing_id,),
+            ).fetchone()[0]
+    except psycopg.Error as exc:
+        raise _step8_db_error(exc) from exc
+    return {"listing_id": listing_id, "saved": saved}
+
+
 @app.delete("/listings/{listing_ref}/save", response_model=SaveListingResponse)
 def unsave_listing(
     listing_ref: str,
@@ -2314,16 +2690,220 @@ def read_public_listings(
     return {"listings": [_listing_result(row) for row in visible_rows], "next_cursor": next_cursor}
 
 
+@app.get("/me/preferences", response_model=TenantPreferences)
+def read_tenant_preferences(
+    profile: Annotated[dict[str, Any], Depends(get_current_profile)],
+) -> TenantPreferences:
+    """Read the authenticated user's saved preference selections."""
+    uid = str(profile["id"])
+    try:
+        with get_db_connection() as conn:
+            with conn.transaction():
+                conn.execute("SELECT set_config('app.user_id', %s, true)", (uid,))
+                row = conn.execute(
+                    "SELECT preferences FROM app.tenant_preferences WHERE user_id = %s",
+                    (uid,),
+                ).fetchone()
+                if row is not None:
+                    return TenantPreferences.model_validate(row[0])
+                rows = conn.execute(
+                    """SELECT attribute.key, option.label, requirement.importance
+                       FROM app.requirements AS requirement
+                       JOIN app.attributes AS attribute ON attribute.id = requirement.attribute_id
+                       JOIN app.attribute_options AS option ON option.id = requirement.option_id
+                       WHERE requirement.user_id = %s AND attribute.key = ANY(%s::text[])
+                       ORDER BY attribute.key, option.sort_order""",
+                    (uid, list(TENANT_PREFERENCE_KEYS)),
+                ).fetchall()
+    except psycopg.Error as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "TENANT_PREFERENCES_UNAVAILABLE", "message": "Preferences are temporarily unavailable"},
+        ) from exc
+    legacy_selections = {key: [] for key in TENANT_PREFERENCE_KEYS}
+    priorities: dict[str, str] = {}
+    for key, option, importance in rows:
+        if option in TENANT_PREFERENCE_OPTIONS.get(key, set()):
+            legacy_selections[key].append(option)
+            if importance == "must" or key not in priorities:
+                priorities[key] = importance
+    return TenantPreferences.model_validate(
+        {"selections": legacy_selections, "priorities": priorities}
+    )
+
+
+@app.put("/me/preferences", response_model=TenantPreferences)
+def save_tenant_preferences(
+    body: TenantPreferences,
+    profile: Annotated[dict[str, Any], Depends(get_current_profile)],
+) -> TenantPreferences:
+    """Save profile preferences and mirror prioritized choices into matching requirements."""
+    uid = str(profile["id"])
+    serialized = json.dumps(body.model_dump(mode="json"))
+    try:
+        with get_db_connection() as conn:
+            with conn.transaction():
+                conn.execute("SELECT set_config('app.user_id', %s, true)", (uid,))
+                registry_attributes = conn.execute(
+                    """SELECT id, key, pick_rule, is_active
+                       FROM app.attributes WHERE key = ANY(%s::text[])""",
+                    (list(TENANT_PREFERENCE_KEYS),),
+                ).fetchall()
+                attribute_ids = [row[0] for row in registry_attributes]
+                active_attributes = {
+                    row[1]: {"id": row[0], "pick_rule": row[2]}
+                    for row in registry_attributes if row[3]
+                }
+                registry_options: dict[str, dict[str, UUID]] = {
+                    key: {} for key in TENANT_PREFERENCE_KEYS
+                }
+                if attribute_ids:
+                    option_rows = conn.execute(
+                        """SELECT attribute.key, option.id, option.label
+                           FROM app.attribute_options AS option
+                           JOIN app.attributes AS attribute ON attribute.id = option.attribute_id
+                           WHERE option.attribute_id = ANY(%s::uuid[])
+                             AND option.is_active AND attribute.is_active""",
+                        (attribute_ids,),
+                    ).fetchall()
+                    for key, option_id, label in option_rows:
+                        registry_options.setdefault(key, {})[label] = option_id
+
+                for key, selected in body.selections.model_dump().items():
+                    if not selected:
+                        continue
+                    attribute = active_attributes.get(key)
+                    if attribute is None:
+                        raise HTTPException(
+                            status_code=503,
+                            detail={
+                                "code": "PREFERENCE_REGISTRY_UNAVAILABLE",
+                                "message": "Preference options are not available in the database",
+                            },
+                        )
+                    if any(option not in registry_options.get(key, {}) for option in selected):
+                        raise HTTPException(
+                            status_code=503,
+                            detail={
+                                "code": "PREFERENCE_REGISTRY_UNAVAILABLE",
+                                "message": "Preference options are not available in the database",
+                            },
+                        )
+
+                if attribute_ids:
+                    conn.execute(
+                        """DELETE FROM app.requirements
+                           WHERE user_id = %s AND attribute_id = ANY(%s::uuid[])""",
+                        (uid, attribute_ids),
+                    )
+                for key, selected in body.selections.model_dump().items():
+                    importance = body.priorities.get(key)
+                    if importance is None:
+                        continue
+                    attribute = active_attributes.get(key)
+                    if attribute is None:
+                        continue
+                    for option in selected:
+                        conn.execute(
+                            """INSERT INTO app.requirements
+                               (user_id, attribute_id, option_id, pick_rule, importance)
+                               VALUES (%s, %s, %s, %s, %s)""",
+                            (
+                                uid,
+                                attribute["id"],
+                                registry_options[key][option],
+                                attribute["pick_rule"],
+                                importance,
+                            ),
+                        )
+
+                conn.execute(
+                    """INSERT INTO app.tenant_preferences (user_id, preferences)
+                       VALUES (%s, %s::jsonb)
+                       ON CONFLICT (user_id) DO UPDATE
+                       SET preferences = EXCLUDED.preferences, updated_at = now()""",
+                    (uid, serialized),
+                )
+    except HTTPException:
+        raise
+    except psycopg.Error as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "TENANT_PREFERENCES_UNAVAILABLE", "message": "Preferences could not be saved"},
+        ) from exc
+    return body
+
+
+@app.get("/me/landlord-preferences", response_model=LandlordPreferences)
+def read_landlord_preferences(
+    profile: Annotated[dict[str, Any], Depends(get_current_profile)],
+) -> LandlordPreferences:
+    uid = str(profile["id"])
+    try:
+        with get_db_connection() as conn:
+            with conn.transaction():
+                conn.execute("SELECT set_config('app.user_id', %s, true)", (uid,))
+                row = conn.execute(
+                    "SELECT preferences FROM app.landlord_preferences WHERE user_id = %s",
+                    (uid,),
+                ).fetchone()
+    except psycopg.Error as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "LANDLORD_PREFERENCES_UNAVAILABLE", "message": "Default listing preferences are temporarily unavailable"},
+        ) from exc
+    return LandlordPreferences.model_validate(row[0]) if row else LandlordPreferences()
+
+
+@app.put("/me/landlord-preferences", response_model=LandlordPreferences)
+def save_landlord_preferences(
+    body: LandlordPreferences,
+    profile: Annotated[dict[str, Any], Depends(get_current_profile)],
+) -> LandlordPreferences:
+    uid = str(profile["id"])
+    serialized = json.dumps(body.model_dump(mode="json"))
+    try:
+        with get_db_connection() as conn:
+            with conn.transaction():
+                conn.execute("SELECT set_config('app.user_id', %s, true)", (uid,))
+                _validate_answer_payload(conn, body.selections.model_dump())
+                conn.execute(
+                    """INSERT INTO app.landlord_preferences (user_id, preferences)
+                       VALUES (%s, %s::jsonb)
+                       ON CONFLICT (user_id) DO UPDATE
+                       SET preferences = EXCLUDED.preferences, updated_at = now()""",
+                    (uid, serialized),
+                )
+    except HTTPException:
+        raise
+    except psycopg.Error as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "LANDLORD_PREFERENCES_UNAVAILABLE", "message": "Default listing preferences could not be saved"},
+        ) from exc
+    return body
+
+
 @app.put("/me/requirements")
 def replace_requirements(body: RequirementsInput, profile: Annotated[dict[str, Any], Depends(get_current_profile)]) -> dict[str, bool]:
     uid = str(profile["id"])
     try:
         with get_db_connection() as conn:
-            conn.execute("SELECT set_config('app.user_id', %s, true)", (uid,))
             with conn.transaction():
-                conn.execute("DELETE FROM app.requirements WHERE user_id=%s", (uid,))
+                conn.execute("SELECT set_config('app.user_id', %s, true)", (uid,))
+                # Preference categories are owned by /me/preferences. Keep their
+                # matching projection intact when other requirement fields save.
+                conn.execute(
+                    """DELETE FROM app.requirements
+                       WHERE user_id = %s AND attribute_id NOT IN (
+                           SELECT id FROM app.attributes WHERE key = ANY(%s::text[])
+                       )""",
+                    (uid, list(TENANT_PREFERENCE_KEYS)),
+                )
                 conn.execute("DELETE FROM app.requirement_numeric WHERE user_id=%s", (uid,))
                 for key, picks in body.attributes.items():
+                    if key in TENANT_PREFERENCE_KEYS:
+                        continue
                     rows = conn.execute(
                         """SELECT a.id, a.pick_rule, o.id, o.label FROM app.attributes a
                            JOIN app.attribute_options o ON o.attribute_id=a.id
@@ -2431,7 +3011,7 @@ def read_public_listing(listing_ref: str) -> dict[str, Any]:
     try:
         with get_db_connection() as conn:
             row = conn.execute(
-                PUBLIC_LISTING_SELECT + " AND listing.id = %s",
+                PUBLIC_LISTING_DETAIL_SELECT + " AND listing.id = %s",
                 (str(listing_id),),
             ).fetchone()
             photos = _listing_photos_json(conn, str(listing_id)) if row is not None else []
@@ -2444,17 +3024,31 @@ def read_public_listing(listing_ref: str) -> dict[str, Any]:
                    FROM app.listing_answers AS answer
                    JOIN app.attributes AS attribute ON attribute.id = answer.attribute_id
                    JOIN app.attribute_options AS option ON option.id = answer.option_id
-                   WHERE answer.listing_id = %s
+                   WHERE answer.listing_id = %s AND attribute.is_active AND option.is_active
                    ORDER BY attribute.key, option.sort_order""",
                 (str(listing_id),),
             ).fetchall() if row is not None else []
+            floor_positions = conn.execute(
+                "SELECT floor_number FROM app.listing_floor_positions WHERE listing_id = %s ORDER BY position",
+                (str(listing_id),),
+            ).fetchall() if row is not None else []
+            rooftop_access = conn.execute(
+                "SELECT access_mode, conditions FROM app.listing_rooftop_access WHERE listing_id = %s",
+                (str(listing_id),),
+            ).fetchone() if row is not None else None
     except psycopg.Error as exc:
         raise HTTPException(status_code=503, detail={"code": "listing_storage_unavailable", "message": "Listing unavailable"}) from exc
     if row is None:
         raise HTTPException(status_code=404, detail={"code": "listing_not_found", "message": "Listing not found"})
     listing = _listing_result(row)
+    listing["location_label"] = _listing_locality(float(row[3]), float(row[4]))
     listing["photos"] = photos
     listing["numeric"] = {field: str(value) for field, value in numeric}
+    listing["floor_positions"] = [floor[0] for floor in floor_positions]
+    listing["rooftop_access"] = (
+        {"mode": rooftop_access[0], "conditions": rooftop_access[1]}
+        if rooftop_access is not None else None
+    )
     answer_map: dict[str, list[str]] = {}
     for attribute_key, option_label in answers:
         answer_map.setdefault(attribute_key, []).append(option_label)

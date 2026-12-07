@@ -1,0 +1,19 @@
+.landlord-listings-page { max-width:1320px; margin:0 auto; padding:56px clamp(24px,4vw,64px) 72px; color:#2b2b2b; font-family:"IBM Plex Sans",sans-serif; }
+.landlord-listings-header { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; margin-bottom:42px; }
+.landlord-listings-header>div>span { color:#2066d6; font-size:11px; font-weight:600; letter-spacing:.12em; }
+.landlord-listings-header h1 { margin:9px 0 8px; font-size:38px; font-weight:500; letter-spacing:-.04em; }
+.landlord-listings-header p { margin:0; color:#777; font-size:14px; }
+.landlord-listings-header>a,.landlord-listings-empty>a { display:inline-flex; align-items:center; gap:9px; padding:13px 19px; border-radius:999px; background:#2066d6; color:#fff; font-size:13px; text-decoration:none; }
+.landlord-listings-sections { display:grid; gap:40px; }
+.landlord-listings-section h2 { display:flex; align-items:center; gap:10px; margin:0 0 20px; font-size:20px; font-weight:500; }
+.landlord-listings-section h2 span { display:grid; min-width:24px; height:24px; place-items:center; padding:0 6px; border-radius:99px; background:#eee; color:#666; font-size:11px; }
+.landlord-listings-section>p { color:#858585; font-size:14px; }
+.landlord-listings-state { display:flex; align-items:center; gap:10px; color:#777; font-size:14px; }
+.landlord-listings-error { color:#a3343a; font-size:14px; }
+.landlord-listings-empty { display:flex; min-height:320px; flex-direction:column; align-items:center; justify-content:center; padding:32px; border:1px dashed #d7d7d5; border-radius:20px; background:#fff; text-align:center; }
+.landlord-listings-empty>span { display:grid; width:50px; height:50px; place-items:center; border-radius:16px; background:#f2f6fd; color:#2066d6; }
+.landlord-listings-empty h2 { margin:17px 0 8px; font-size:22px; font-weight:500; }
+.landlord-listings-empty p { max-width:420px; margin:0 0 20px; color:#777; font-size:14px; line-height:1.55; }
+.tenant-card-active.is-draft { padding:4px 9px; border-radius:99px; background:#f1f0ed; color:#6c6965; font-size:11px; }
+.tenant-card-active.is-rented,.tenant-card-active.is-sold_out,.tenant-card-active.is-unavailable,.tenant-card-active.is-archived { padding:4px 9px; border-radius:99px; background:#f1f0ed; color:#6c6965; font-size:11px; text-transform:capitalize; }
+@media(max-width:700px) { .landlord-listings-header { align-items:flex-start; flex-direction:column; }.landlord-listings-header h1 { font-size:31px; } }

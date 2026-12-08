@@ -71,6 +71,7 @@
 /* Keep listing detail content 24px inside the sidebar edge and the far right edge. */
 .app-content:has(.listing-handoff-root) {
   padding-right: 24px;
+  padding-bottom: 0;
 }
 
 /* Keep the home sections flush with the app content's 24px sidebar gap. */

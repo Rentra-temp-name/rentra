@@ -82,14 +82,19 @@ function formatFloor(value: number) {
 }
 
 function makeDescriptionItems(listing: ListingDetailData, isPreview: boolean) {
-  const fixed: DetailItem[] = [
-    { id: "bedrooms", label: "Bedrooms", value: formatNumeric(listing.numeric.bedrooms ?? "0"), icon: "material-symbols-light--bed-outline-rounded" },
-    { id: "bathrooms_total", label: "Bathrooms", value: formatNumeric(listing.numeric.bathrooms_total ?? "0"), icon: "solar--bath-linear" },
-    { id: "kitchen_count", label: "Kitchens", value: formatNumeric(listing.numeric.kitchen_count ?? "0"), icon: "material-symbols-light--countertops-outline" },
-    { id: "total_floors", label: "Total floors", value: formatNumeric(listing.numeric.total_floors ?? "0"), icon: "material-symbols-light--stairs-outline-rounded" },
-    { id: "size_value", label: "Size (sq ft)", value: formatNumeric(listing.numeric.size_value ?? "0"), icon: "material-symbols-light--square-foot-outline" },
-    { id: "balconies", label: "Balconies", value: formatNumeric(listing.numeric.balconies ?? "0"), icon: "iconoir--balcony" },
+  const fixedFields: [string, string, string][] = [
+    ["bedrooms", "Bedrooms", "material-symbols-light--bed-outline-rounded"],
+    ["bathrooms_total", "Bathrooms", "solar--bath-linear"],
+    ["kitchen_count", "Kitchens", "material-symbols-light--countertops-outline"],
+    ["total_floors", "Total floors", "material-symbols-light--stairs-outline-rounded"],
+    ["size_value", "Size (sq ft)", "material-symbols-light--square-foot-outline"],
+    ["balconies", "Balconies", "iconoir--balcony"],
   ];
+  const fixed: DetailItem[] = fixedFields.flatMap(([key, label, image]) =>
+    hasNumeric(listing, key)
+      ? [{ id: key, label, value: formatNumeric(listing.numeric[key]), icon: image }]
+      : [],
+  );
   const optional: DetailItem[] = [];
   if (listing.floor_positions?.length) optional.push({ id: "floor_positions", label: "Floor level", value: listing.floor_positions.map(formatFloor).join(", "), icon: "material-symbols-light--stairs-outline-rounded" });
   for (const [key, label, image] of [
@@ -142,7 +147,12 @@ function makeAmenityItems(listing: ListingDetailData, isPreview: boolean) {
     if (values.length) items.push({ id: key, label, value: values.map(readable).join(", "), icon: image });
   }
   if (listing.extras_text?.trim()) items.push({ id: "extras_text", label: "Extras", value: listing.extras_text.trim(), icon: "material-symbols-light--edit-note-outline" });
-  return withPlaceholderStatus(items, "amenities", isPreview);
+  return withPlaceholderStatus(items, "amenities", isPreview).map((item) => ({
+    ...item,
+    ...(listing.amenity_match_status?.[item.id]
+      ? { status: listing.amenity_match_status[item.id] }
+      : {}),
+  }));
 }
 
 function makePreferenceItems(listing: ListingDetailData, isPreview: boolean) {
@@ -162,7 +172,12 @@ function makePreferenceItems(listing: ListingDetailData, isPreview: boolean) {
     const values = answerValues(listing, key);
     return values.length ? [{ id: key, label, value: values.map(readable).join(", "), icon: image }] : [];
   });
-  return withPlaceholderStatus(items, "preferences", isPreview);
+  return withPlaceholderStatus(items, "preferences", isPreview).map((item) => ({
+    ...item,
+    ...(listing.preference_match_status?.[item.id]
+      ? { status: listing.preference_match_status[item.id] }
+      : {}),
+  }));
 }
 
 function DetailTile({ item, numeric = false }: { item: DetailItem; numeric?: boolean }) {
@@ -202,8 +217,7 @@ export function ListingDetailSections({ listing }: { listing: ListingDetailData 
   return (
     <div className="listing-detail-sections">
       {listing.description?.trim() ? (
-        <section className="listing-detail-section listing-detail-about" aria-label="About this property">
-          <h2 className="listing-detail-section__title">About this property</h2>
+        <section className="listing-detail-about" aria-label="Property description">
           <p className="listing-detail-description-copy">{listing.description.trim()}</p>
         </section>
       ) : null}

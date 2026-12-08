@@ -116,6 +116,39 @@
   letter-spacing: 0;
 }
 
+.tenant-preferences-dialog__switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--tp-line);
+  border-radius: 999px;
+  background: #efeeec;
+}
+
+.tenant-preferences-dialog__switcher button {
+  min-width: 116px;
+  min-height: 40px;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tp-title);
+  cursor: pointer;
+  font: 500 15px/1 "IBM Plex Sans", sans-serif;
+}
+
+.tenant-preferences-dialog__switcher button[aria-selected="true"] {
+  background: var(--tp-card);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
+  color: var(--tp-accent);
+}
+
+.tenant-preferences-dialog__switcher button:focus-visible {
+  outline: 2px solid var(--tp-focus);
+  outline-offset: 2px;
+}
+
 /* Groups: title above the options */
 
 .tenant-preferences-dialog__groups {
@@ -421,6 +454,15 @@
 
   .tenant-preferences-dialog__header p {
     text-wrap: balance;
+  }
+
+  .tenant-preferences-dialog__switcher {
+    width: 100%;
+  }
+
+  .tenant-preferences-dialog__switcher button {
+    min-width: 0;
+    flex: 1 1 0;
   }
 
   .tenant-preferences-group {

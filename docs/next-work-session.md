@@ -31,6 +31,14 @@ Then inspect the match API response and UI state to classify the missing match h
 - Match-highlighting diagnosis: backend gap. `/matches` returns listing groups and ranked miss strings, while `GET /listings/{id}` has no tenant-specific per-field status payload. The detail page therefore cannot render trustworthy live Match/Conflict labels. Add an authenticated match-check detail response before wiring live highlighting; do not change score or rank logic.
 - The design Taste linter passed with 0 fails and 0 warnings. The web production build and API Python compilation passed. Visual screenshots could not be captured: the Taste inspector's Chrome exited before launch, and the in-app browser timed out reaching localhost. Manual browser review remains.
 
+## 2026-12-09: landlord enlistment redesign
+
+- Replaced the builder workspace with the screenshot-led full-screen linear flow. The existing listing form state, Google Maps pin, preference defaults, photo handling, draft/publish API calls, and review fields remain connected.
+- The flow now starts with “Let’s Find You a Great Guest!”, then property type, title, location, details, amenities, preferences, photos, rent, and review. Steps advance chronologically and allow backward navigation only; the segmented progress indicator is not clickable.
+- Added fixed Save & Quit and Proceed/Publish actions, a top-right save-before-exit confirmation, and option-card styling for property types, amenities, and preferences.
+- A draft can be persisted only after title, location pin, and positive rent are available because the current create-listing API requires those fields. The form explains this if Save & Quit is used earlier; no backend contract was changed in this design pass.
+- The user will launch and inspect the app locally. No app server or browser test was run here.
+
 ## Follow-ups from the user's review
 
 1. **Listing photos do not open.** Fix the tenant listing detail gallery/viewer interaction.
@@ -56,3 +64,21 @@ Then inspect the match API response and UI state to classify the missing match h
 - Keep exact listing coordinates for maps, even when a readable place name is available.
 - Preserve the successful WhatsApp contact behavior.
 - Target V1 readiness within about a week, as the user's goal; this is a target, not a verified delivery estimate.
+
+## Future ideas
+
+- Consider allowing landlords to jump between listing steps after reliable autosave exists. Until then, keep the flow chronological so users cannot bypass required fields or leave required data unsaved.
+
+## Next Rentra session — when the user logs in again
+
+The user may not work on Rentra tomorrow. Resume this checklist the next time they return; do not treat it as a scheduled session.
+
+1. Tweak the landlord enlistment page design against the supplied screenshots after the user reviews the current full-screen pass.
+2. Remove tenant-side placeholder data and prepare the tenant experience to use real database-backed listings and profile data.
+3. Apply the requested sidebar design tweaks.
+4. Work on listing ranking and the For You section, keeping matching/ranking behavior grounded in the existing backend contract.
+5. Work on notifications.
+6. Work on Saved listings.
+7. Work on the profile section.
+
+Keep the user in control of local app testing: do not start the web dev server unless they ask.

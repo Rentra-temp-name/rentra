@@ -21,6 +21,11 @@ export type TenantPreferenceCategory =
   | "terrace_access"
   | "religious_events";
 
+export type TenantAmenityCategory =
+  | "pooja_room" | "private_rooftop_terrace" | "bike_parking" | "car_parking"
+  | "ev_charging" | "water_supply" | "hot_water" | "backup_power"
+  | "internet_fiber" | "cooling" | "security";
+
 export type PreferencePriority = "must" | "nice";
 
 export type TenantPreferenceSelections = {
@@ -36,9 +41,25 @@ export type TenantPreferenceSelections = {
   religious_events: ("small_pujas_allowed" | "fire_havan_restricted")[];
 };
 
+export type TenantAmenitySelections = {
+  pooja_room: ("yes" | "no")[];
+  private_rooftop_terrace: ("yes" | "no")[];
+  bike_parking: ("yes" | "no")[];
+  car_parking: ("yes" | "no")[];
+  ev_charging: ("yes" | "no")[];
+  water_supply: ("yes" | "no")[];
+  hot_water: ("yes" | "no")[];
+  backup_power: ("yes" | "no")[];
+  internet_fiber: ("yes" | "no")[];
+  cooling: ("ac_installed" | "ceiling_fans" | "none")[];
+  security: ("gate_guard" | "cctv" | "none")[];
+};
+
 export type TenantPreferences = {
   selections: TenantPreferenceSelections;
   priorities: Partial<Record<TenantPreferenceCategory, PreferencePriority>>;
+  amenity_selections: TenantAmenitySelections;
+  amenity_priorities: Partial<Record<TenantAmenityCategory, PreferencePriority>>;
 };
 
 export type LandlordPreferences = {
@@ -110,6 +131,12 @@ export function emptyTenantPreferences(): TenantPreferences {
       religious_events: [],
     },
     priorities: {},
+    amenity_selections: {
+      pooja_room: [], private_rooftop_terrace: [], bike_parking: [], car_parking: [],
+      ev_charging: [], water_supply: [], hot_water: [], backup_power: [], internet_fiber: [],
+      cooling: [], security: [],
+    },
+    amenity_priorities: {},
   };
 }
 

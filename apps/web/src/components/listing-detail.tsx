@@ -22,6 +22,8 @@ export type ListingDetailData = {
   photos: Photo[];
   numeric: Record<string, string>;
   answers: Record<string, string[]>;
+  preference_match_status?: Record<string, "Match" | "Conflict">;
+  amenity_match_status?: Record<string, "Match" | "Conflict">;
   floor_positions?: number[];
   extras_text?: string | null;
   description?: string | null;
@@ -133,6 +135,18 @@ export function ListingDetail({ slug }: { slug: string }) {
               cache: "no-store",
             });
             if (saveStatus.ok) saved = ((await saveStatus.json()) as { saved: boolean }).saved;
+          const matchStatus = await fetch(`${apiBase}/listings/${encodeURIComponent(result.id)}/match-status`, {
+            headers: { Authorization: `Bearer ${session.access_token}` },
+            cache: "no-store",
+          });
+          if (matchStatus.ok) {
+            const payload = await matchStatus.json() as {
+              preferences?: Record<string, "Match" | "Conflict">;
+              amenities?: Record<string, "Match" | "Conflict">;
+            };
+            result.preference_match_status = payload.preferences ?? {};
+            result.amenity_match_status = payload.amenities ?? {};
+          }
           }
         } catch {
           // Listing details remain available even if saved-state lookup fails.

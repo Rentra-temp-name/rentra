@@ -22,6 +22,13 @@ def test_preferences_are_saved_per_authenticated_profile(signed_in_pair):
             "religious_events": [],
         },
         "priorities": {"tenant_type": "nice", "pets": "must"},
+        "amenity_selections": {
+            "pooja_room": [], "private_rooftop_terrace": [], "bike_parking": [],
+            "car_parking": [], "ev_charging": [], "water_supply": ["yes"],
+            "hot_water": [], "backup_power": [], "internet_fiber": [],
+            "cooling": [], "security": [],
+        },
+        "amenity_priorities": {"water_supply": "must"},
     }
     user_b_preferences = {
         "selections": {
@@ -37,6 +44,13 @@ def test_preferences_are_saved_per_authenticated_profile(signed_in_pair):
             "religious_events": [],
         },
         "priorities": {"tenant_type": "must", "pets": "nice"},
+        "amenity_selections": {
+            "pooja_room": [], "private_rooftop_terrace": [], "bike_parking": [],
+            "car_parking": ["no"], "ev_charging": [], "water_supply": [],
+            "hot_water": [], "backup_power": [], "internet_fiber": [],
+            "cooling": [], "security": [],
+        },
+        "amenity_priorities": {"car_parking": "nice"},
     }
 
     with TestClient(app) as client:
@@ -171,7 +185,12 @@ def test_tenant_priority_matches_landlord_listing(signed_in_pair, test_database_
         preference_response = client.put(
             "/me/preferences",
             headers=tenant["headers"],
-            json={"selections": {"pets": ["yes"]}, "priorities": {"pets": "must"}},
+            json={
+                "selections": {"pets": ["yes"]},
+                "priorities": {"pets": "must"},
+                "amenity_selections": {"water_supply": ["yes"]},
+                "amenity_priorities": {"water_supply": "must"},
+            },
         )
         location_response = client.put(
             "/me/locations",
@@ -213,26 +232,29 @@ def test_tenant_priority_matches_landlord_listing(signed_in_pair, test_database_
     misses_listing_id = nonmatching_listing_response.json()["id"]
 
     with psycopg.connect(test_database_url) as conn:
-        pet_attribute = conn.execute(
-            "SELECT id FROM app.attributes WHERE key = 'pets'"
-        ).fetchone()[0]
-        options = {
-            label: option_id
-            for _, option_id, label in conn.execute(
-                """SELECT attribute.id, option.id, option.label
-                   FROM app.attributes AS attribute
-                   JOIN app.attribute_options AS option ON option.attribute_id = attribute.id
-                   WHERE attribute.key = 'pets'"""
-            ).fetchall()
-        }
-        yes_option = options["yes"]
-        no_option = options["no"]
+        options = {}
+        attributes = {}
+        for key in ("pets", "water_supply"):
+            attributes[key], = conn.execute(
+                "SELECT id FROM app.attributes WHERE key = %s", (key,)
+            ).fetchone()
+            options[key] = {
+                label: option_id
+                for option_id, label in conn.execute(
+                    """SELECT option.id, option.label FROM app.attribute_options AS option
+                       WHERE option.attribute_id = %s""", (attributes[key],)
+                ).fetchall()
+            }
         with conn.transaction():
             conn.execute("SELECT set_config('app.user_id', %s, true)", (landlord["id"],))
             conn.execute("SELECT set_config('app.actor', 'owner', true)")
             conn.execute(
-                "INSERT INTO app.listing_answers (listing_id, attribute_id, option_id) VALUES (%s, %s, %s), (%s, %s, %s)",
-                (matches_listing_id, pet_attribute, yes_option, misses_listing_id, pet_attribute, no_option),
+                """INSERT INTO app.listing_answers (listing_id, attribute_id, option_id)
+                   VALUES (%s, %s, %s), (%s, %s, %s), (%s, %s, %s), (%s, %s, %s)""",
+                (matches_listing_id, attributes["pets"], options["pets"]["yes"],
+                 misses_listing_id, attributes["pets"], options["pets"]["no"],
+                 matches_listing_id, attributes["water_supply"], options["water_supply"]["yes"],
+                 misses_listing_id, attributes["water_supply"], options["water_supply"]["no"]),
             )
             conn.execute(
                 "UPDATE app.listings SET status = 'active' WHERE id = ANY(%s::uuid[])",

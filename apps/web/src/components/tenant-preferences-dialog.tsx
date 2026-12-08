@@ -10,6 +10,7 @@ import {
   type PreferencePriority,
   type TenantPreferences,
   type TenantPreferenceSelections,
+  type TenantAmenitySelections,
 } from "@/lib/api";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import "./tenant-preferences-dialog.css";
@@ -29,13 +30,61 @@ export type PreferenceGroup = {
   options: PreferenceOption[];
 };
 
+type AmenityGroup = Omit<PreferenceGroup, "key"> & { key: keyof TenantAmenitySelections };
+type PreferenceCardGroup = PreferenceGroup | AmenityGroup;
+
+const ICON = "/icons/preferences";
+const AMENITY_ICON = "/icons/listing-detail";
+
+const amenityGroups: AmenityGroup[] = [
+  ["pooja_room", "Pooja room", "material-symbols-light--temple-hindu-outline"],
+  ["private_rooftop_terrace", "Private rooftop terrace", "material-symbols-light--roofing-outline"],
+  ["bike_parking", "Bike parking", "material-symbols-light--pedal-bike-outline"],
+  ["car_parking", "Car parking", "material-symbols-light--local-parking-outline"],
+  ["ev_charging", "EV charging", "material-symbols--ev-charger"],
+  ["water_supply", "Water supply", "material-symbols-light--water-drop-outline"],
+  ["hot_water", "Hot water", "material-symbols-light--water-heater-outline"],
+  ["backup_power", "Backup power", "material-symbols-light--power-plug-outline"],
+  ["internet_fiber", "Internet fiber", "material-symbols-light--wifi-outline"],
+].map(([key, title, image]) => ({
+  key: key as keyof TenantAmenitySelections,
+  title: title as string,
+  options: [
+    { value: "yes", label: "Yes", icon: `${AMENITY_ICON}/${image}.svg` },
+    { value: "no", label: "No", icon: `${ICON}/ban.svg` },
+  ],
+}));
+
+amenityGroups.push(
+  {
+    key: "cooling",
+    title: "Cooling",
+    multiSelect: true,
+    exclusiveValue: "none",
+    options: [
+      { value: "ac_installed", label: "AC installed", icon: `${AMENITY_ICON}/material-symbols-light--ac-unit.svg` },
+      { value: "ceiling_fans", label: "Ceiling fans", icon: `${AMENITY_ICON}/material-symbols-light--mode-fan-outline-rounded.svg` },
+      { value: "none", label: "None", icon: `${ICON}/ban.svg` },
+    ],
+  },
+  {
+    key: "security",
+    title: "Security",
+    multiSelect: true,
+    exclusiveValue: "none",
+    options: [
+      { value: "gate_guard", label: "Gate guard", icon: `${AMENITY_ICON}/healthicons--security-worker-outline.svg` },
+      { value: "cctv", label: "CCTV", icon: `${AMENITY_ICON}/mdi--cctv.svg` },
+      { value: "none", label: "None", icon: `${ICON}/ban.svg` },
+    ],
+  },
+);
+
 type PendingPreferenceSave = {
   accessToken: string;
   preferences: TenantPreferences;
   version: number;
 };
-
-const ICON = "/icons/preferences";
 
 export const preferenceGroups: PreferenceGroup[] = [
   {
@@ -142,6 +191,7 @@ export function TenantPreferencesDialog({ open, onClose }: { open: boolean; onCl
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [page, setPage] = useState<"rules" | "amenities">("rules");
 
   const flushPendingSave = useCallback((): Promise<void> => {
     if (saveTimerRef.current) {
@@ -192,6 +242,7 @@ export function TenantPreferencesDialog({ open, onClose }: { open: boolean; onCl
     setSaveError("");
     setSaving(false);
     setSaved(false);
+    setPage("rules");
     if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
     const empty = emptyTenantPreferences();
     selectionsRef.current = empty;
@@ -236,9 +287,11 @@ export function TenantPreferencesDialog({ open, onClose }: { open: boolean; onCl
     saveTimerRef.current = setTimeout(() => { void flushPendingSave(); }, 150);
   }
 
-  function toggleOption(group: PreferenceGroup, value: string) {
+  function toggleOption(group: PreferenceCardGroup, value: string, isAmenity: boolean) {
     if (loadingPreferences || loadError || !accessTokenRef.current) return;
-    const selected = selectionsRef.current.selections[group.key] as string[];
+    const selected = (isAmenity
+      ? selectionsRef.current.amenity_selections[group.key as keyof TenantAmenitySelections]
+      : selectionsRef.current.selections[group.key as keyof TenantPreferenceSelections]) as string[];
     let next: string[];
 
     if (group.multiSelect) {
@@ -256,19 +309,40 @@ export function TenantPreferencesDialog({ open, onClose }: { open: boolean; onCl
 
     const updated: TenantPreferences = {
       ...selectionsRef.current,
-      selections: { ...selectionsRef.current.selections, [group.key]: next } as TenantPreferenceSelections,
+      ...(isAmenity
+        ? { amenity_selections: { ...selectionsRef.current.amenity_selections, [group.key]: next } as TenantAmenitySelections }
+        : { selections: { ...selectionsRef.current.selections, [group.key]: next } as TenantPreferenceSelections }),
     };
     saveUpdatedPreferences(updated);
   }
 
-  function setGroupPriority(group: PreferenceGroup, priority: PreferencePriority | null) {
+  function setGroupPriority(group: PreferenceCardGroup, priority: PreferencePriority | null, isAmenity: boolean) {
     if (loadingPreferences || loadError || !accessTokenRef.current) return;
-    const current = selectionsRef.current.priorities[group.key] ?? null;
+    const current = (isAmenity
+      ? selectionsRef.current.amenity_priorities[group.key as keyof TenantPreferences["amenity_priorities"]]
+      : selectionsRef.current.priorities[group.key as keyof TenantPreferences["priorities"]]) ?? null;
     if (current === priority) return;
-    const priorities = { ...selectionsRef.current.priorities };
-    if (priority === null) delete priorities[group.key];
-    else priorities[group.key] = priority;
-    saveUpdatedPreferences({ ...selectionsRef.current, priorities });
+    if (isAmenity) {
+      const amenity_priorities = { ...selectionsRef.current.amenity_priorities };
+      if (priority === null) delete amenity_priorities[group.key as keyof TenantPreferences["amenity_priorities"]];
+      else amenity_priorities[group.key as keyof TenantPreferences["amenity_priorities"]] = priority;
+      saveUpdatedPreferences({ ...selectionsRef.current, amenity_priorities });
+    } else {
+      const priorities = { ...selectionsRef.current.priorities };
+      if (priority === null) delete priorities[group.key as keyof TenantPreferences["priorities"]];
+      else priorities[group.key as keyof TenantPreferences["priorities"]] = priority;
+      saveUpdatedPreferences({ ...selectionsRef.current, priorities });
+    }
+  }
+
+  async function goToAmenities() {
+    await flushPendingSave();
+    setPage("amenities");
+  }
+
+  async function finishPreferences() {
+    await flushPendingSave();
+    onClose();
   }
 
   function closeDialog() {
@@ -307,6 +381,11 @@ export function TenantPreferencesDialog({ open, onClose }: { open: boolean; onCl
           <p>Select your preferences to see only properties that match your needs. Leave any unselected to stay neutral</p>
         </header>
 
+        <div className="tenant-preferences-dialog__switcher" role="tablist" aria-label="Preference sections">
+          <button type="button" role="tab" aria-selected={page === "rules"} onClick={() => setPage("rules")}>Rules</button>
+          <button type="button" role="tab" aria-selected={page === "amenities"} onClick={() => { void goToAmenities(); }}>Amenities</button>
+        </div>
+
         <div className="tenant-preferences-dialog__groups">
           {loadingPreferences ? Array.from({ length: 7 }, (_, index) => (
             <section className="tenant-preferences-skeleton" key={`skeleton-${index}`} aria-hidden="true">
@@ -316,7 +395,15 @@ export function TenantPreferencesDialog({ open, onClose }: { open: boolean; onCl
               </div>
               <div className="tenant-preferences-skeleton__options"><i /><i /><i /></div>
             </section>
-          )) : preferenceGroups.map((group) => (
+          )) : (page === "rules" ? preferenceGroups : amenityGroups).map((group) => {
+            const isAmenity = page === "amenities";
+            const selectedOptions = isAmenity
+              ? selections.amenity_selections[group.key as keyof TenantAmenitySelections]
+              : selections.selections[group.key as keyof TenantPreferenceSelections];
+            const groupPriority = isAmenity
+              ? selections.amenity_priorities[group.key as keyof TenantPreferences["amenity_priorities"]]
+              : selections.priorities[group.key as keyof TenantPreferences["priorities"]];
+            return (
             <section className="tenant-preferences-group" key={group.key} aria-labelledby={`preference-${group.key}`}>
               <div className="tenant-preferences-group__heading">
                 <h3 id={`preference-${group.key}`}>{group.title}</h3>
@@ -331,8 +418,8 @@ export function TenantPreferencesDialog({ open, onClose }: { open: boolean; onCl
                       className="tenant-preference-priority"
                       type="button"
                       disabled={loadingPreferences || Boolean(loadError)}
-                      aria-pressed={(selections.priorities[group.key] ?? null) === priority.value}
-                      onClick={() => setGroupPriority(group, priority.value)}
+                      aria-pressed={(groupPriority ?? null) === priority.value}
+                      onClick={() => setGroupPriority(group, priority.value, isAmenity)}
                     >
                       {priority.label}
                     </button>
@@ -341,7 +428,7 @@ export function TenantPreferencesDialog({ open, onClose }: { open: boolean; onCl
               </div>
               <div className="tenant-preferences-group__options">
                 {group.options.map((option) => {
-                  const selected = (selections.selections[group.key] as string[]).includes(option.value);
+                  const selected = (selectedOptions as string[]).includes(option.value);
                   return (
                     <button
                       key={option.value}
@@ -350,7 +437,7 @@ export function TenantPreferencesDialog({ open, onClose }: { open: boolean; onCl
                       disabled={loadingPreferences || Boolean(loadError)}
                       aria-label={option.note ? `${option.label}, ${option.note}` : option.label}
                       aria-pressed={selected}
-                      onClick={() => toggleOption(group, option.value)}
+                      onClick={() => toggleOption(group, option.value, isAmenity)}
                     >
                       {option.icon ? <img className="tenant-preference-option__icon" src={option.icon} alt="" /> : null}
                       <span className={option.note ? "tenant-preference-option__copy has-note" : "tenant-preference-option__copy"}>
@@ -362,7 +449,7 @@ export function TenantPreferencesDialog({ open, onClose }: { open: boolean; onCl
                 })}
               </div>
             </section>
-          ))}
+          ); })}
         </div>
 
         <footer className="tenant-preferences-dialog__footer">
@@ -371,10 +458,10 @@ export function TenantPreferencesDialog({ open, onClose }: { open: boolean; onCl
           </span>
           <AnimatedLinkButton
             className="tenant-preferences-dialog__done-button"
-            onClick={closeDialog}
-            ariaLabel="Done with preferences"
+            onClick={page === "rules" ? () => { void goToAmenities(); } : () => { void finishPreferences(); }}
+            ariaLabel={page === "rules" ? "Continue to amenities" : "Done with preferences"}
           >
-            Done
+            {page === "rules" ? "Next" : "Done"}
           </AnimatedLinkButton>
         </footer>
       </div>

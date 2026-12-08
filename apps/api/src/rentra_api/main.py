@@ -748,6 +748,54 @@ TENANT_PREFERENCE_OPTIONS = {
 }
 
 
+class TenantAmenitySelections(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    pooja_room: list[Literal["yes", "no"]] = Field(default_factory=list)
+    private_rooftop_terrace: list[Literal["yes", "no"]] = Field(default_factory=list)
+    bike_parking: list[Literal["yes", "no"]] = Field(default_factory=list)
+    car_parking: list[Literal["yes", "no"]] = Field(default_factory=list)
+    ev_charging: list[Literal["yes", "no"]] = Field(default_factory=list)
+    water_supply: list[Literal["yes", "no"]] = Field(default_factory=list)
+    hot_water: list[Literal["yes", "no"]] = Field(default_factory=list)
+    backup_power: list[Literal["yes", "no"]] = Field(default_factory=list)
+    internet_fiber: list[Literal["yes", "no"]] = Field(default_factory=list)
+    cooling: list[Literal["ac_installed", "ceiling_fans", "none"]] = Field(default_factory=list)
+    security: list[Literal["gate_guard", "cctv", "none"]] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def enforce_selection_rules(self) -> "TenantAmenitySelections":
+        single_select_groups = (
+            "pooja_room", "private_rooftop_terrace", "bike_parking", "car_parking",
+            "ev_charging", "water_supply", "hot_water", "backup_power", "internet_fiber",
+        )
+        multi_select_groups = ("cooling", "security")
+        for group in (*single_select_groups, *multi_select_groups):
+            values = getattr(self, group)
+            if len(values) != len(set(values)):
+                raise ValueError(f"{group} selections must be unique")
+        if any(len(getattr(self, group)) > 1 for group in single_select_groups):
+            raise ValueError("Only one option may be selected for each amenity")
+        if any("none" in getattr(self, group) and len(getattr(self, group)) != 1 for group in multi_select_groups):
+            raise ValueError("none cannot be combined with other amenity options")
+        return self
+
+
+TENANT_AMENITY_KEYS = tuple(TenantAmenitySelections.model_fields)
+TENANT_AMENITY_OPTIONS = {
+    "pooja_room": {"yes", "no"},
+    "private_rooftop_terrace": {"yes", "no"},
+    "bike_parking": {"yes", "no"},
+    "car_parking": {"yes", "no"},
+    "ev_charging": {"yes", "no"},
+    "water_supply": {"yes", "no"},
+    "hot_water": {"yes", "no"},
+    "backup_power": {"yes", "no"},
+    "internet_fiber": {"yes", "no"},
+    "cooling": {"ac_installed", "ceiling_fans", "none"},
+    "security": {"gate_guard", "cctv", "none"},
+}
+TENANT_MATCHING_KEYS = (*TENANT_PREFERENCE_KEYS, *TENANT_AMENITY_KEYS)
 class TenantPreferences(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -756,6 +804,15 @@ class TenantPreferences(BaseModel):
         Literal[
             "tenant_type", "pets", "dietary", "parties", "smoking", "alcohol",
             "curfew", "visitors", "terrace_access", "religious_events",
+        ],
+        Literal["must", "nice"],
+    ] = Field(default_factory=dict)
+    amenity_selections: TenantAmenitySelections = Field(default_factory=TenantAmenitySelections)
+    amenity_priorities: dict[
+        Literal[
+            "pooja_room", "private_rooftop_terrace", "bike_parking", "car_parking",
+            "ev_charging", "water_supply", "hot_water", "backup_power", "internet_fiber",
+            "cooling", "security",
         ],
         Literal["must", "nice"],
     ] = Field(default_factory=dict)
@@ -1424,12 +1481,42 @@ def _photo_error(status_code: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code=status_code, detail={"code": code, "message": message})
 
 
-def _photo_public_url(path: str) -> str:
+PHOTO_SIGNED_URL_TTL_SECONDS = 60 * 60
+
+
+def _photo_access_url(path: str) -> str:
+    """Create a short-lived URL for a listing photo in the private Storage bucket."""
     settings = get_settings()
-    return (
-        f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/public/"
-        f"{PHOTO_BUCKET}/{quote(path, safe='')}"
-    )
+    storage_url = f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/sign/"
+    try:
+        headers = _storage_headers()
+        headers["Content-Type"] = "application/json"
+        response = httpx.post(
+            f"{storage_url}{PHOTO_BUCKET}/{quote(path, safe='/')}",
+            headers=headers,
+            json={"expiresIn": PHOTO_SIGNED_URL_TTL_SECONDS},
+            timeout=15,
+        )
+        if not response.is_success:
+            logger.warning(
+                "photo_storage_sign_failed",
+                extra={"event": "photo_storage_sign_failed", "upstream_status": response.status_code},
+            )
+            raise RuntimeError("storage signing failed")
+        signed_url = response.json().get("signedURL")
+        if not isinstance(signed_url, str) or not signed_url:
+            raise RuntimeError("storage signing returned no URL")
+        if signed_url.startswith(("http://", "https://")):
+            return signed_url
+        base_url = settings.SUPABASE_URL.rstrip("/")
+        if signed_url.startswith("/storage/v1/"):
+            return f"{base_url}{signed_url}"
+        return f"{base_url}/storage/v1/{signed_url.lstrip('/')}"
+    except HTTPException:
+        raise
+    except Exception:
+        logger.warning("photo_storage_sign_failed", extra={"event": "photo_storage_sign_failed"})
+        raise _photo_error(503, "PHOTO_STORAGE_UNAVAILABLE", "Photo storage unavailable") from None
 
 
 def _photo_json(row: tuple[Any, ...]) -> dict[str, Any]:
@@ -1439,8 +1526,8 @@ def _photo_json(row: tuple[Any, ...]) -> dict[str, Any]:
         "position": position,
         "width": width,
         "height": height,
-        "original_url": _photo_public_url(storage_path),
-        "thumb_url": _photo_public_url(thumb_path) if thumb_path else None,
+        "original_url": _photo_access_url(storage_path),
+        "thumb_url": _photo_access_url(thumb_path) if thumb_path else None,
     }
 
 
@@ -2713,7 +2800,7 @@ def read_tenant_preferences(
                        JOIN app.attribute_options AS option ON option.id = requirement.option_id
                        WHERE requirement.user_id = %s AND attribute.key = ANY(%s::text[])
                        ORDER BY attribute.key, option.sort_order""",
-                    (uid, list(TENANT_PREFERENCE_KEYS)),
+                    (uid, list(TENANT_MATCHING_KEYS)),
                 ).fetchall()
     except psycopg.Error as exc:
         raise HTTPException(
@@ -2721,14 +2808,20 @@ def read_tenant_preferences(
             detail={"code": "TENANT_PREFERENCES_UNAVAILABLE", "message": "Preferences are temporarily unavailable"},
         ) from exc
     legacy_selections = {key: [] for key in TENANT_PREFERENCE_KEYS}
+    legacy_amenities = {key: [] for key in TENANT_AMENITY_KEYS}
     priorities: dict[str, str] = {}
+    amenity_priorities: dict[str, str] = {}
     for key, option, importance in rows:
-        if option in TENANT_PREFERENCE_OPTIONS.get(key, set()):
-            legacy_selections[key].append(option)
-            if importance == "must" or key not in priorities:
-                priorities[key] = importance
+        options = TENANT_PREFERENCE_OPTIONS.get(key, TENANT_AMENITY_OPTIONS.get(key, set()))
+        if option in options:
+            selection_bucket = legacy_amenities if key in TENANT_AMENITY_KEYS else legacy_selections
+            priority_bucket = amenity_priorities if key in TENANT_AMENITY_KEYS else priorities
+            selection_bucket[key].append(option)
+            if importance == "must" or key not in priority_bucket:
+                priority_bucket[key] = importance
     return TenantPreferences.model_validate(
-        {"selections": legacy_selections, "priorities": priorities}
+        {"selections": legacy_selections, "priorities": priorities,
+         "amenity_selections": legacy_amenities, "amenity_priorities": amenity_priorities}
     )
 
 
@@ -2747,7 +2840,7 @@ def save_tenant_preferences(
                 registry_attributes = conn.execute(
                     """SELECT id, key, pick_rule, is_active
                        FROM app.attributes WHERE key = ANY(%s::text[])""",
-                    (list(TENANT_PREFERENCE_KEYS),),
+                    (list(TENANT_MATCHING_KEYS),),
                 ).fetchall()
                 attribute_ids = [row[0] for row in registry_attributes]
                 active_attributes = {
@@ -2755,7 +2848,7 @@ def save_tenant_preferences(
                     for row in registry_attributes if row[3]
                 }
                 registry_options: dict[str, dict[str, UUID]] = {
-                    key: {} for key in TENANT_PREFERENCE_KEYS
+                    key: {} for key in TENANT_MATCHING_KEYS
                 }
                 if attribute_ids:
                     option_rows = conn.execute(
@@ -2769,7 +2862,12 @@ def save_tenant_preferences(
                     for key, option_id, label in option_rows:
                         registry_options.setdefault(key, {})[label] = option_id
 
-                for key, selected in body.selections.model_dump().items():
+                all_selections = {
+                    **body.selections.model_dump(),
+                    **body.amenity_selections.model_dump(),
+                }
+                all_priorities = {**body.priorities, **body.amenity_priorities}
+                for key, selected in all_selections.items():
                     if not selected:
                         continue
                     attribute = active_attributes.get(key)
@@ -2796,8 +2894,8 @@ def save_tenant_preferences(
                            WHERE user_id = %s AND attribute_id = ANY(%s::uuid[])""",
                         (uid, attribute_ids),
                     )
-                for key, selected in body.selections.model_dump().items():
-                    importance = body.priorities.get(key)
+                for key, selected in all_selections.items():
+                    importance = all_priorities.get(key)
                     if importance is None:
                         continue
                     attribute = active_attributes.get(key)
@@ -2891,18 +2989,18 @@ def replace_requirements(body: RequirementsInput, profile: Annotated[dict[str, A
         with get_db_connection() as conn:
             with conn.transaction():
                 conn.execute("SELECT set_config('app.user_id', %s, true)", (uid,))
-                # Preference categories are owned by /me/preferences. Keep their
-                # matching projection intact when other requirement fields save.
+                # Tenant Rules and Amenities are owned by /me/preferences. Keep
+                # their matching projection intact when other requirement fields save.
                 conn.execute(
                     """DELETE FROM app.requirements
                        WHERE user_id = %s AND attribute_id NOT IN (
                            SELECT id FROM app.attributes WHERE key = ANY(%s::text[])
                        )""",
-                    (uid, list(TENANT_PREFERENCE_KEYS)),
+                    (uid, list(TENANT_MATCHING_KEYS)),
                 )
                 conn.execute("DELETE FROM app.requirement_numeric WHERE user_id=%s", (uid,))
                 for key, picks in body.attributes.items():
-                    if key in TENANT_PREFERENCE_KEYS:
+                    if key in TENANT_MATCHING_KEYS:
                         continue
                     rows = conn.execute(
                         """SELECT a.id, a.pick_rule, o.id, o.label FROM app.attributes a
@@ -2994,7 +3092,7 @@ def read_matches(
         next_cursor = urlsafe_b64encode(token).decode().rstrip("=")
     perfect=[]; ranked=[]; explore=[]
     for row in visible_rows:
-        listing={"id":str(row[0]),"title":row[1],"rent_amount":str(row[2]),"point":{"latitude":float(row[3]),"longitude":float(row[4])},"whatsapp":row[5],"created_at":row[6].isoformat(),"photos":[{"id":str(ph['id']),"position":ph['position'],"width":ph['width'],"height":ph['height'],"original_url":_photo_public_url(ph['storage_path']),"thumb_url":_photo_public_url(ph['thumb_path']) if ph['thumb_path'] else None} for ph in row[12]]}
+        listing={"id":str(row[0]),"title":row[1],"rent_amount":str(row[2]),"point":{"latitude":float(row[3]),"longitude":float(row[4])},"whatsapp":row[5],"created_at":row[6].isoformat(),"photos":[_photo_json((ph['id'],ph['position'],ph['width'],ph['height'],ph['storage_path'],ph['thumb_path'])) for ph in row[12]]}
         if row[8]: perfect.append(listing)
         elif row[9]: explore.append(listing)
         else: ranked.append({"listing":listing,"misses":[f"{m['field']}: {m['value']}" for m in row[7] if row[10] == 0 or m["importance"] == "must"]})
@@ -3054,6 +3152,70 @@ def read_public_listing(listing_ref: str) -> dict[str, Any]:
         answer_map.setdefault(attribute_key, []).append(option_label)
     listing["answers"] = answer_map
     return listing
+
+
+@app.get("/listings/{listing_ref}/match-status")
+def read_listing_match_status(
+    listing_ref: str,
+    profile: Annotated[dict[str, Any], Depends(get_current_profile)],
+) -> dict[str, dict[str, str]]:
+    """Return backend-evaluated tenant preference status for a public listing."""
+    if profile.get("active_role") != "tenant":
+        raise HTTPException(status_code=403, detail={"code": "TENANT_MATCH_STATUS_REQUIRED", "message": "Tenant match status is unavailable"})
+    trailing_id = re.search(r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$", listing_ref)
+    if not trailing_id:
+        raise HTTPException(status_code=404, detail={"code": "listing_not_found", "message": "Listing not found"})
+    listing_id = UUID(trailing_id.group(1))
+    uid = str(profile["id"])
+    try:
+        with get_db_connection() as conn:
+            conn.execute("SELECT set_config('app.user_id', %s, true)", (uid,))
+            visible_listing = conn.execute(
+                """SELECT 1 FROM app.listings
+                   WHERE id = %s AND owner_id <> %s
+                     AND status = 'active' AND suspended_at IS NULL""",
+                (str(listing_id), uid),
+            ).fetchone()
+            if visible_listing is None:
+                raise HTTPException(status_code=404, detail={"code": "listing_not_found", "message": "Listing not found"})
+            categories = conn.execute(
+                """SELECT DISTINCT attribute.key
+                   FROM app.requirements AS requirement
+                   JOIN app.attributes AS attribute ON attribute.id = requirement.attribute_id
+                   WHERE requirement.user_id = %s
+                     AND attribute.key = ANY(%s::text[])
+                     AND attribute.is_active""",
+                (uid, list(TENANT_MATCHING_KEYS)),
+            ).fetchall()
+            miss_row = conn.execute(
+                "SELECT misses FROM app.match_misses(%s, %s::uuid[])",
+                (uid, [str(listing_id)]),
+            ).fetchone()
+    except HTTPException:
+        raise
+    except psycopg.Error as exc:
+        logger.error("listing_match_status_query_failed", extra={"event": "listing_match_status_query_failed"})
+        raise HTTPException(status_code=503, detail={"code": "MATCH_STATUS_UNAVAILABLE", "message": "Match status unavailable"}) from exc
+
+    missed_categories = {
+        item.get("field")
+        for item in (miss_row[0] if miss_row else [])
+        if isinstance(item, dict) and item.get("field") in TENANT_MATCHING_KEYS
+    }
+    missed_preferences = missed_categories & set(TENANT_PREFERENCE_KEYS)
+    missed_amenities = missed_categories & set(TENANT_AMENITY_KEYS)
+    return {
+        "preferences": {
+            row[0]: "Conflict" if row[0] in missed_preferences else "Match"
+            for row in categories
+            if row[0] in TENANT_PREFERENCE_KEYS
+        },
+        "amenities": {
+            row[0]: "Conflict" if row[0] in missed_amenities else "Match"
+            for row in categories
+            if row[0] in TENANT_AMENITY_KEYS
+        }
+    }
 
 
 @app.get("/areas")

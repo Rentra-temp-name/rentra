@@ -275,3 +275,10 @@ Append new entries at the bottom only; never edit or delete older entries. The b
 - Match highlighting is blocked by missing backend detail metadata: `/matches` returns group-level ranking plus miss strings, and `/listings/{id}` has no tenant-specific per-field checks. The follow-up is an authenticated match-detail payload using existing matching rules, with no change to ranking.
 - Taste lint, API Python compilation, and the Next.js production build passed. Automated visual inspection could not open a browser in this environment; manual visual review remains.
 - Added [landlord enlistment design notes](design-system/landlord-enlistment.md) and updated [next work session](next-work-session.md).
+
+## 2026-12-09: screenshot-led landlord enlistment flow
+- Replaced the landlord builder workspace with a full-screen chronological flow based on the supplied design references. It starts with the guest-facing intro, then property type, title, location, details, amenities, preferences, photos, rent, and review.
+- Added segmented progress, backward-only navigation, fixed Save & Quit and Proceed/Publish actions, and a save-before-exit confirmation. Kept listing API integrations and existing data entry/upload behavior in the form.
+- Recorded optional step skipping after reliable autosave in [future ideas](next-work-session.md#future-ideas).
+- Draft saves still require title, location pin, and positive rent because those fields are mandatory in the existing create-listing API. Local app review remains for the user; the app was not launched here.
+- Added the user's next-session checklist to [next work session](next-work-session.md): enlistment design tweaks, removing tenant placeholders, sidebar, ranking/For You, notifications, Saved, and profile. Resume when the user logs in again; tomorrow is tentative.

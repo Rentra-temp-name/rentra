@@ -13,8 +13,10 @@ type Props = {
 export function ListingPhotoGallery({ photos, fallbackPhoto }: Props) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isGalleryOpen, setIsGalleryOpen] = useState(false);
+  const [failedPhotoUrls, setFailedPhotoUrls] = useState<Set<string>>(() => new Set());
   const selectedIndex = photos.length ? activeIndex % photos.length : 0;
   const activePhoto = photos[selectedIndex]?.original_url ?? fallbackPhoto;
+  const activePhotoFailed = Boolean(activePhoto && failedPhotoUrls.has(activePhoto));
   const hasMultiplePhotos = photos.length > 1;
 
   useEffect(() => {
@@ -54,7 +56,7 @@ export function ListingPhotoGallery({ photos, fallbackPhoto }: Props) {
   return (
     <div className="listing-photo-gallery">
       <div className="listing-photo-gallery__frame">
-        {activePhoto ? <button className="listing-photo-gallery__open" type="button" aria-label="Open listing photo gallery" onClick={() => setIsGalleryOpen(true)}><img className="listing-photo-gallery__image" src={activePhoto} alt="" /></button> : <div className="listing-photo-gallery__empty" role="img" aria-label="No listing photos available">Photos unavailable</div>}
+        {activePhoto && !activePhotoFailed ? <button className="listing-photo-gallery__open" type="button" aria-label="Open listing photo gallery" onClick={() => setIsGalleryOpen(true)}><img className="listing-photo-gallery__image" src={activePhoto} alt="" onError={() => setFailedPhotoUrls((current) => new Set(current).add(activePhoto))} /></button> : <div className="listing-photo-gallery__empty" role="img" aria-label="Listing photo unavailable">Photos unavailable</div>}
         <div className="listing-photo-gallery__top-actions">
           <button className="listing-photo-gallery__see-all" type="button" onClick={() => setIsGalleryOpen(true)}>
             <span>See all</span>
@@ -88,7 +90,7 @@ export function ListingPhotoGallery({ photos, fallbackPhoto }: Props) {
             ))
           : <span className="listing-photo-gallery__dot is-active" />}
       </div>
-      {isGalleryOpen && activePhoto ? createPortal((
+      {isGalleryOpen && activePhoto && !activePhotoFailed ? createPortal((
         <div className="listing-photo-gallery__overlay" role="dialog" aria-modal="true" aria-label="Listing photos" onClick={() => setIsGalleryOpen(false)}>
           <button className="listing-photo-gallery__close" type="button" aria-label="Close gallery" onClick={() => setIsGalleryOpen(false)}>
             <X size={22} aria-hidden="true" />

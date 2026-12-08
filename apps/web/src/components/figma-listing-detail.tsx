@@ -43,6 +43,14 @@ export function FigmaListingDetail({
     : null;
   const rentValue = Number(listing.rent_amount);
   const rent = `Rs. ${Number.isFinite(rentValue) ? new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(rentValue) : listing.rent_amount}/month`;
+  const primarySpecs = ([
+    ["bedrooms", "Bed"],
+    ["bathrooms_total", "Bath"],
+    ["size_value", "Sq.ft"],
+  ] as const).flatMap(([key, label]) => {
+    const value = listing.numeric[key];
+    return value?.trim() ? [{ key, text: `${formatNumeric(value)} ${label}` }] : [];
+  });
   const whatsappNumber = listing.whatsapp?.replace(/\D/g, "");
   const whatsappHref = whatsappNumber ? `https://wa.me/${whatsappNumber.startsWith("977") ? whatsappNumber : `977${whatsappNumber.replace(/^0/, "")}`}` : null;
   const postedAge = (value: string) => { const days = Math.floor(Math.max(0, Date.now() - new Date(value).getTime()) / 86400000); return !Number.isFinite(days) || days === 0 ? "Today" : days === 1 ? "1 day ago" : `${days} days ago`; };
@@ -116,44 +124,19 @@ export function FigmaListingDetail({
               </div>
             </div>
             <div
-              className="content-stretch flex gap-[10px] h-[19px] items-center relative shrink-0 w-[295px]"
+              className="content-stretch flex flex-wrap gap-[10px] items-center relative shrink-0 w-full"
               data-node-id="1:48"
             >
-              <p
-                className="[word-break:break-word] font-['IBM_Plex_Sans:Regular'] font-normal leading-[1.5] relative shrink-0 text-[#2b2b2b] text-[16px] whitespace-nowrap"
-                data-node-id="1:49"
-                style={{ fontVariationSettings: '"wdth" 100' }}
-              >
-                {formatNumeric(listing.numeric.bedrooms ?? "0")} Bed
-              </p>
-              <div className="relative shrink-0 size-[8px]" data-node-id="1:50">
-                <img
-                  alt=""
-                  className="absolute block inset-0 max-w-none size-full"
-                  src={imgEllipse2}
-                />
-              </div>
-              <p
-                className="[word-break:break-word] font-['IBM_Plex_Sans:Regular'] font-normal leading-[1.5] relative shrink-0 text-[#2b2b2b] text-[16px] whitespace-nowrap"
-                data-node-id="1:51"
-                style={{ fontVariationSettings: '"wdth" 100' }}
-              >
-                {formatNumeric(listing.numeric.bathrooms_total ?? "0")} Bath
-              </p>
-              <div className="relative shrink-0 size-[8px]" data-node-id="1:52">
-                <img
-                  alt=""
-                  className="absolute block inset-0 max-w-none size-full"
-                  src={imgEllipse2}
-                />
-              </div>
-              <p
-                className="[word-break:break-word] font-['IBM_Plex_Sans:Regular'] font-normal leading-[1.5] relative shrink-0 text-[#2b2b2b] text-[16px] whitespace-nowrap"
-                data-node-id="1:53"
-                style={{ fontVariationSettings: '"wdth" 100' }}
-              >
-                {formatNumeric(listing.numeric.size_value ?? "5000")} Sq.ft
-              </p>
+              {primarySpecs.map((spec, index) => (
+                <p
+                  key={spec.key}
+                  className="[word-break:break-word] font-['IBM_Plex_Sans:Regular'] font-normal leading-[1.5] relative shrink-0 text-[#2b2b2b] text-[16px] whitespace-nowrap"
+                  style={{ fontVariationSettings: '"wdth" 100' }}
+                >
+                  {index > 0 ? <span aria-hidden="true" style={{ marginRight: 10 }}>•</span> : null}
+                  {spec.text}
+                </p>
+              ))}
             </div>
             <div
               className="content-stretch flex items-end pr-[10px] relative shrink-0 w-full"

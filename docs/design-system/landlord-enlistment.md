@@ -1,26 +1,25 @@
-# Landlord Enlistment Screen
+# Landlord Enlistment Flow
 
 ## Purpose
 
-The screen answers: **What is still needed to publish this property?** The landlord's main action is completing the current step, then saving a draft or publishing from review.
+The flow follows the landlord's listing journey from first impression through publish. It uses the supplied Rentra references: a full-screen, chronological sequence, a small segmented progress marker with only the current segment blue, a close control at the upper right, and fixed bottom actions.
 
 ## Data and states
 
-The live summary uses only values entered in the form: property type, title, saved nearby area, rent, uploaded photos, bedrooms, and bathrooms. Missing values stay explicit (“not set” or an em dash). No listing image, location, or count is invented.
+The redesign removes the separate live-summary column. Listing values remain in the existing form state and are reviewed on the final screen. The form continues to use the listing API and preserves the existing Google Maps pin, landlord defaults, listing-specific preference edits, photo uploads, draft save, and publish behavior.
 
-The form continues to save through the existing listing API and preserves the existing Google Maps pin, landlord defaults, listing-specific preference edits, photo uploads, draft save, and publish behavior.
+## Layout and order
 
-## Layout
+- The flow opens above the app shell so the landlord sidebar is hidden. The order is: introduction, property type, title, exact location, description and numeric facts, amenities, listing preferences, photos, rent, and review/publish.
+- Navigation is linear: Proceed advances one validated step, and the back arrow returns to the previous step. The progress segments do not act as navigation controls.
+- Save & Quit and Proceed/Publish stay fixed at the bottom while the current step scrolls independently. The upper-right close control asks whether to save the draft before leaving.
+- The introduction and option cards follow the screenshots; cards are reused for property types, amenities, and listing preferences. Landlord listing preferences remain listing-specific overrides of the profile defaults.
+- Retain IBM Plex Sans, Rentra's existing blue, neutral text colors, and shared primary/outline button components. At narrow widths, preserve the fixed controls and stack card grids for touch use.
 
-- Desktop: existing Rentra app shell, left progress navigation, one active form column, and a live property summary on the right.
-- Completed steps can be revisited; future steps stay disabled until reached. The footer retains the current-step context and save/publish actions.
-- Below 1180px, hide the side summary; below 820px, fold progress into a numbered grid; below 560px, use compact page gutters and full-size touch targets.
-- Preserve the Rentra universal primary and outline button motion. Form labels stay above fields, with IBM Plex Sans and Rentra's blue action color.
+## Design reference
 
-## Taste direction
-
-The local app-screen direction selected `framed-sheet` (seed `1480366383`), keeping the existing Rentra palette and type. The freeform builder-canvas pattern was adapted to a linear property workflow: progress navigation, the form as the work area, and the entered listing itself as the product-specific live summary. The existing global Rentra shell remains in place.
+Use the five landlord-provided screenshots as the visual source of truth. Do not add a separate builder sidebar or live listing preview to this sequence; preserve all existing listing data and API behavior behind the redesigned screens.
 
 ## Review status
 
-Taste lint: 0 failures, 0 warnings. `npm run build` and API `compileall` passed. Browser screenshot inspection could not run in this environment because the bundled Chrome exited early and the in-app browser could not connect to localhost; a manual visual review is still required.
+Implementation is complete for local manual review. The app was not launched and no browser check was run; the user will inspect the flow locally.

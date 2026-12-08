@@ -251,6 +251,179 @@
 .listing-flow-secondary.tenant-button { min-width:0; }
 .listing-flow-primary.tenant-button { min-width:166px; }
 
+/* Full-screen, chronological enlistment flow based on the supplied Rentra references. */
+.listing-flow-page {
+  position:fixed;
+  z-index:1200;
+  inset:0;
+  width:100vw;
+  height:100dvh;
+  min-height:0;
+  overflow:hidden;
+  background:#f8f8f8;
+}
+.listing-flow-topbar {
+  position:absolute;
+  z-index:5;
+  inset:0 0 auto;
+  height:64px;
+  justify-content:flex-end;
+  padding:0 28px;
+  border:0;
+  background:transparent;
+}
+.listing-flow-back { position:absolute; left:28px; display:grid; width:44px; height:44px; place-items:center; border:1px solid #e5e5e5; border-radius:50%; background:#fbfbfb; color:#353535; cursor:pointer; }
+.listing-flow-back:hover { border-color:#cfcfcf; background:#fff; }
+.listing-flow-topbar__copy { display:none; }
+.listing-flow-exit {
+  width:44px;
+  height:44px;
+  border-color:#e5e5e5;
+  background:#fbfbfb;
+  transition:background .16s ease,border-color .16s ease;
+}
+.listing-flow-exit:hover { border-color:#cfcfcf; background:#fff; }
+.listing-flow-progress {
+  position:absolute;
+  z-index:4;
+  top:clamp(36px,10.5vh,104px);
+  left:50%;
+  display:flex;
+  width:min(184px,42vw);
+  height:4px;
+  gap:10px;
+  transform:translateX(-50%);
+  background:transparent;
+}
+.listing-flow-progress span { flex:1; height:4px; border-radius:1px; background:#929292; transition:background .2s ease; }
+.listing-flow-progress span.is-current { background:#2879dc; }
+.listing-flow-progress span.is-complete { background:#929292; }
+.listing-flow-main {
+  box-sizing:border-box;
+  display:flex;
+  width:100%;
+  max-width:none;
+  height:calc(100dvh - 112px);
+  min-height:0;
+  flex:1 1 auto;
+  flex-direction:column;
+  align-items:center;
+  overflow:auto;
+  margin:0;
+  padding:clamp(130px,17vh,176px) clamp(24px,6vw,96px) 48px;
+  scrollbar-gutter:stable;
+}
+.listing-flow-main.is-intro { align-items:flex-start; justify-content:center; padding:100px clamp(28px,13vw,250px) 40px; }
+.listing-flow-main>.listing-flow-panel,.listing-flow-main>.listing-flow-welcome {
+  box-sizing:border-box;
+  width:min(100%,1000px);
+  margin:0 auto;
+}
+.listing-flow-panel { text-align:center; }
+.listing-flow-panel h1,.listing-flow-welcome h1 {
+  margin:0 auto;
+  color:#303030;
+  font-size:clamp(28px,2.25vw,36px);
+  font-weight:500;
+  letter-spacing:-.025em;
+  line-height:1.22;
+  text-align:center;
+}
+.listing-flow-intro { margin:18px auto 42px; color:#929292; font-size:16px; line-height:1.6; text-align:center; }
+.listing-flow-welcome { width:min(100%,920px)!important; max-width:none; margin:0!important; }
+.listing-flow-welcome h1 { margin:0 0 28px; font-size:clamp(34px,3vw,48px); text-align:left; }
+.listing-flow-welcome h1 span { color:#2879dc; }
+.listing-flow-guidelines { width:min(100%,680px); margin:0; border-top:0; }
+.listing-flow-guidelines article { grid-template-columns:24px 1fr; gap:16px; padding:18px 0; border-bottom:1px solid #dedede; }
+.listing-flow-guidelines article>svg { width:21px; height:21px; margin-top:3px; color:#777; stroke-width:1.7; }
+.listing-flow-guidelines h2 { margin:0 0 5px; color:#383838; font-size:19px; font-weight:500; }
+.listing-flow-guidelines p { color:#929292; font-size:15px; }
+.listing-flow-type-grid { width:min(100%,1080px); grid-template-columns:repeat(4,minmax(0,1fr)); margin:58px auto 0; gap:16px; }
+.listing-flow-type-card { min-height:124px; flex-direction:row; align-items:center; justify-content:center; gap:12px; padding:18px; border:0; border-radius:24px; background:#fcfcfc; box-shadow:0 8px 28px rgb(0 0 0 / 4%); text-align:center; }
+.listing-flow-type-card.is-selected { padding:17px; border:2px solid #2879dc; background:#fcfcfc; }
+.listing-flow-type-card__icon { width:34px; height:34px; margin:0; border-radius:0; background:transparent; color:#303030; }
+.listing-flow-type-card__icon svg { width:32px; height:32px; stroke-width:1.6; }
+.listing-flow-type-card>span:last-of-type { display:none; }
+.listing-flow-type-card strong { font-size:16px; font-weight:500; }
+.listing-flow-type-card__check { top:12px; right:12px; width:17px; }
+.listing-flow-panel--narrow { width:min(100%,620px)!important; margin:auto!important; }
+.listing-flow-panel--narrow .listing-flow-field { margin:0 auto; }
+.listing-flow-panel--narrow .listing-flow-field>span { display:none; }
+.listing-flow-panel--narrow .listing-flow-field input { min-height:88px; border:0; border-radius:28px; background:#fcfcfc; box-shadow:0 8px 28px rgb(0 0 0 / 5%); font-size:clamp(25px,3.5vw,44px); text-align:center; }
+.listing-flow-rent { min-height:90px; margin-top:54px; padding:0 30px; border:0; border-radius:28px; background:#fcfcfc; box-shadow:0 8px 28px rgb(0 0 0 / 5%); }
+.listing-flow-rent>span:first-child { font-size:clamp(22px,3vw,36px); }
+.listing-flow-rent>span:last-child { font-size:clamp(17px,2vw,26px); }
+.listing-flow-rent input { min-height:76px; background:transparent; font-size:clamp(28px,3.5vw,46px); text-align:center; }
+.listing-flow-attribute-list,.listing-flow-preferences { width:min(100%,1000px); margin:38px auto 0; gap:18px; text-align:left; }
+.listing-flow-attribute { border:0; border-radius:22px; background:#fcfcfc; box-shadow:0 8px 28px rgb(0 0 0 / 4%); }
+.listing-flow-attribute__heading h3 { font-size:18px; }
+.listing-flow-option { min-height:64px; padding:14px 20px; border:0; border-radius:20px; background:#fff; box-shadow:0 5px 20px rgb(0 0 0 / 4%); font-size:14px; }
+.listing-flow-option.is-selected { border:2px solid #2879dc; padding:12px 18px; background:#fff; }
+.listing-flow-upload { width:min(100%,500px); min-height:380px; margin:40px auto 0; border:1px solid #aaa; border-radius:22px; background:#fff; }
+.listing-flow-upload>svg { width:36px; height:36px; }
+.listing-flow-upload strong { font-size:18px; }
+.listing-flow-upload span { max-width:310px; font-size:14px; }
+.listing-flow-photo-grid,.listing-flow-photo-empty { width:min(100%,800px); margin-right:auto; margin-left:auto; }
+.listing-flow-review { text-align:left; }
+.listing-flow-footer {
+  position:absolute;
+  z-index:6;
+  inset:auto 0 0;
+  min-height:112px;
+  justify-content:center;
+  padding:18px 24px 22px;
+  border:0;
+  background:#f8f8f8;
+}
+.listing-flow-footer__meta { display:none; }
+.listing-flow-footer__actions { justify-content:center; gap:24px; }
+.listing-flow-action.tenant-button { min-width:238px; min-height:64px; padding:0 30px; font-size:19px; }
+.listing-flow-secondary.tenant-button { color:#2879dc; }
+.listing-flow-confirm-backdrop { position:fixed; z-index:20; inset:0; display:grid; place-items:center; padding:20px; background:rgb(24 24 24 / 38%); }
+.listing-flow-confirm { position:relative; box-sizing:border-box; width:min(100%,460px); padding:34px; border-radius:24px; background:#fff; box-shadow:0 22px 70px rgb(0 0 0 / 17%); }
+.listing-flow-confirm__close { position:absolute; top:14px; right:14px; display:grid; width:38px; height:38px; place-items:center; border:1px solid #e4e4e4; border-radius:50%; background:#fff; color:#343434; cursor:pointer; }
+.listing-flow-confirm h2 { margin:0 38px 10px 0; font-size:24px; font-weight:500; }
+.listing-flow-confirm p { margin:0; color:#858585; font-size:14px; line-height:1.55; }
+.listing-flow-confirm>div { display:flex; justify-content:flex-end; gap:10px; margin-top:26px; }
+.listing-flow-confirm .tenant-button { min-height:46px; padding:0 18px; border-radius:999px; font-size:13px; }
+@media (max-width:760px) {
+  .listing-flow-main { height:calc(100dvh - 96px); padding:120px 20px 28px; }
+  .listing-flow-main.is-intro { padding:90px 24px 28px; }
+  .listing-flow-type-grid { grid-template-columns:repeat(2,minmax(0,1fr)); margin-top:36px; }
+  .listing-flow-type-card { min-height:96px; }
+  .listing-flow-upload { min-height:280px; }
+  .listing-flow-footer { min-height:96px; padding:12px 16px 18px; }
+  .listing-flow-footer__actions { width:auto; gap:12px; }
+  .listing-flow-action.tenant-button { min-width:0; min-height:54px; padding:0 20px; font-size:15px; }
+}
+@media (max-width:480px) {
+  .listing-flow-topbar { height:54px; padding:0 14px; }
+  .listing-flow-back { left:14px; width:42px; height:42px; min-width:42px; }
+  .listing-flow-exit { width:42px; height:42px; min-width:42px; }
+  .listing-flow-progress { top:70px; gap:7px; }
+  .listing-flow-main { height:calc(100dvh - 90px); padding:112px 16px 24px; }
+  .listing-flow-main.is-intro { padding:86px 20px 20px; }
+  .listing-flow-welcome h1 { font-size:32px; }
+  .listing-flow-guidelines article { padding:14px 0; }
+  .listing-flow-guidelines h2 { font-size:17px; }
+  .listing-flow-guidelines p { font-size:13px; }
+  .listing-flow-panel h1,.listing-flow-welcome h1 { font-size:27px; }
+  .listing-flow-intro { margin:12px auto 28px; font-size:14px; }
+  .listing-flow-type-grid { gap:10px; }
+  .listing-flow-type-card { min-height:82px; flex-direction:column; gap:4px; border-radius:18px; }
+  .listing-flow-type-card__icon svg { width:25px; height:25px; }
+  .listing-flow-type-card strong { font-size:13px; }
+  .listing-flow-rent { min-height:70px; gap:7px; margin-top:36px; padding:0 12px; }
+  .listing-flow-rent input { min-height:60px; font-size:25px; }
+  .listing-flow-rent>span:first-child,.listing-flow-rent>span:last-child { font-size:15px; }
+  .listing-flow-footer { min-height:90px; padding:10px 12px 14px; }
+  .listing-flow-footer__actions { width:100%; gap:9px; }
+  .listing-flow-action.tenant-button { flex:1; min-height:48px; padding:0 9px; font-size:13px; }
+  .listing-flow-confirm { padding:28px 22px 22px; }
+  .listing-flow-confirm>div { flex-direction:column-reverse; }
+  .listing-flow-confirm .tenant-button { justify-content:center; }
+}
+
 @media (max-width:1180px) {
   .listing-flow-workspace { grid-template-columns:164px minmax(0,1fr); gap:20px; }
   .listing-flow-preview { display:none; }

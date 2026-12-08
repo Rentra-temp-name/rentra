@@ -48,6 +48,12 @@ function readable(value: string) {
   return optionLabels[value] ?? value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
+export function formatNumeric(value: string) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return value;
+  return new Intl.NumberFormat("en", { maximumFractionDigits: 6, useGrouping: false }).format(parsed);
+}
+
 function answerValues(listing: ListingDetailData, key: string) {
   return listing.answers[key] ?? [];
 }
@@ -77,12 +83,12 @@ function formatFloor(value: number) {
 
 function makeDescriptionItems(listing: ListingDetailData, isPreview: boolean) {
   const fixed: DetailItem[] = [
-    { id: "bedrooms", label: "Bedrooms", value: listing.numeric.bedrooms ?? "0", icon: "material-symbols-light--bed-outline-rounded" },
-    { id: "bathrooms_total", label: "Bathrooms", value: listing.numeric.bathrooms_total ?? "0", icon: "solar--bath-linear" },
-    { id: "kitchen_count", label: "Kitchens", value: listing.numeric.kitchen_count ?? "0", icon: "material-symbols-light--countertops-outline" },
-    { id: "total_floors", label: "Total floors", value: listing.numeric.total_floors ?? "0", icon: "material-symbols-light--stairs-outline-rounded" },
-    { id: "size_value", label: "Size (sq ft)", value: listing.numeric.size_value ?? "0", icon: "material-symbols-light--square-foot-outline" },
-    { id: "balconies", label: "Balconies", value: listing.numeric.balconies ?? "0", icon: "iconoir--balcony" },
+    { id: "bedrooms", label: "Bedrooms", value: formatNumeric(listing.numeric.bedrooms ?? "0"), icon: "material-symbols-light--bed-outline-rounded" },
+    { id: "bathrooms_total", label: "Bathrooms", value: formatNumeric(listing.numeric.bathrooms_total ?? "0"), icon: "solar--bath-linear" },
+    { id: "kitchen_count", label: "Kitchens", value: formatNumeric(listing.numeric.kitchen_count ?? "0"), icon: "material-symbols-light--countertops-outline" },
+    { id: "total_floors", label: "Total floors", value: formatNumeric(listing.numeric.total_floors ?? "0"), icon: "material-symbols-light--stairs-outline-rounded" },
+    { id: "size_value", label: "Size (sq ft)", value: formatNumeric(listing.numeric.size_value ?? "0"), icon: "material-symbols-light--square-foot-outline" },
+    { id: "balconies", label: "Balconies", value: formatNumeric(listing.numeric.balconies ?? "0"), icon: "iconoir--balcony" },
   ];
   const optional: DetailItem[] = [];
   if (listing.floor_positions?.length) optional.push({ id: "floor_positions", label: "Floor level", value: listing.floor_positions.map(formatFloor).join(", "), icon: "material-symbols-light--stairs-outline-rounded" });
@@ -99,7 +105,7 @@ function makeDescriptionItems(listing: ListingDetailData, isPreview: boolean) {
     ["road_access_width_ft", "Road access", " ft", "material-symbols-light--road-outline"],
     ["main_road_distance_km", "Distance to main road", " km", "material-symbols-light--route-outline"],
   ]) {
-    if (hasNumeric(listing, key)) optional.push({ id: key, label, value: `${listing.numeric[key]}${suffix}`, icon: image });
+    if (hasNumeric(listing, key)) optional.push({ id: key, label, value: `${formatNumeric(listing.numeric[key])}${suffix}`, icon: image });
   }
   return [...withPlaceholderStatus(fixed, "description", isPreview), ...withPlaceholderStatus(optional, "description", isPreview)];
 }
@@ -171,14 +177,13 @@ function DetailTile({ item, numeric = false }: { item: DetailItem; numeric?: boo
   );
 }
 
-function ExpandableSection({ title, items, numericPreview = false, listingDescription }: { title: string; items: DetailItem[]; numericPreview?: boolean; listingDescription?: string | null }) {
+function ExpandableSection({ title, items, numericPreview = false }: { title: string; items: DetailItem[]; numericPreview?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const visibleItems = expanded ? items : items.slice(0, 8);
   const canExpand = items.length > 8;
   return (
     <section className="listing-detail-section" aria-label={title}>
       <h2 className="listing-detail-section__title">{title}</h2>
-      {title === "Description" && listingDescription?.trim() ? <p className="listing-detail-description-copy">{listingDescription.trim()}</p> : null}
       <div className="listing-detail-section__grid">
         {visibleItems.map((item) => <DetailTile key={item.id} item={item} numeric={numericPreview && ["bedrooms", "bathrooms_total", "kitchen_count", "total_floors", "size_value", "balconies"].includes(item.id)} />)}
       </div>
@@ -196,7 +201,13 @@ export function ListingDetailSections({ listing }: { listing: ListingDetailData 
   const isPreview = listing.id.includes("preview");
   return (
     <div className="listing-detail-sections">
-      <ExpandableSection title="Description" items={makeDescriptionItems(listing, isPreview)} numericPreview listingDescription={listing.description} />
+      {listing.description?.trim() ? (
+        <section className="listing-detail-section listing-detail-about" aria-label="About this property">
+          <h2 className="listing-detail-section__title">About this property</h2>
+          <p className="listing-detail-description-copy">{listing.description.trim()}</p>
+        </section>
+      ) : null}
+      <ExpandableSection title="Description" items={makeDescriptionItems(listing, isPreview)} numericPreview />
       <ExpandableSection title="Amenities" items={makeAmenityItems(listing, isPreview)} />
       <ExpandableSection title="Preferences" items={makePreferenceItems(listing, isPreview)} />
     </div>

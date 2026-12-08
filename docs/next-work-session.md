@@ -8,7 +8,7 @@ Updated: 2026-12-09
 - WhatsApp contact opened the intended destination successfully in the user's manual check.
 - The user considers the core landlord-to-tenant listing behavior a good foundation. The next phase is design refinement, usability fixes, and getting the V1 experience ready for real tenants and landlords.
 
-## Tomorrow's work session — 2026-12-09
+## Work session — 2026-12-09
 
 Start with the five tenant listing-detail issues the user reported:
 
@@ -19,6 +19,17 @@ Start with the five tenant listing-detail issues the user reported:
 - Move landlord-written description text into its intended section, separate from structured facts.
 
 Then inspect the match API response and UI state to classify the missing match highlight as backend data or frontend presentation. After that, improve the desktop landlord enlistment page while preserving the working photo upload, map pin, draft-save, publish, and WhatsApp paths. Recheck the user-observed landlord-to-tenant listing flow as changes land.
+
+## Progress from this session
+
+- Removed the fabricated Featured-card fallback and the fallback that promoted any listing into Featured. Featured now shows only explicitly featured real records; ordinary published listings remain in For You and New Listings.
+- Fixed public listing detail to preserve the landlord-saved `location_label` before falling back to reverse geocoding. Exact map coordinates are unchanged.
+- Normalized numeric display values so whole numbers no longer show `.0`, while meaningful decimals remain.
+- Moved landlord-written prose into its own “About this property” section, separate from the structured Description facts.
+- Moved the listing-photo viewer dialog to `document.body` and made the image open control keyboard-accessible; the user still needs to confirm the viewer behavior locally.
+- Redesigned the landlord form as a desktop step-navigation / active-form / live-listing-summary workspace. The summary uses only entered data. Revisited steps are clickable, future steps stay locked, and primary/outline actions use the shared Rentra button component. Existing field and save/publish code paths are preserved.
+- Match-highlighting diagnosis: backend gap. `/matches` returns listing groups and ranked miss strings, while `GET /listings/{id}` has no tenant-specific per-field status payload. The detail page therefore cannot render trustworthy live Match/Conflict labels. Add an authenticated match-check detail response before wiring live highlighting; do not change score or rank logic.
+- The design Taste linter passed with 0 fails and 0 warnings. The web production build and API Python compilation passed. Visual screenshots could not be captured: the Taste inspector's Chrome exited before launch, and the in-app browser timed out reaching localhost. Manual browser review remains.
 
 ## Follow-ups from the user's review
 

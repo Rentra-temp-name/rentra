@@ -7,6 +7,7 @@ import {
   LoaderCircle, MapPin, Save, Trash2, UploadCloud,
 } from "lucide-react";
 import { ListingLocationPicker, type ListingPoint } from "@/components/listing-location-picker";
+import { AnimatedLinkButton } from "@/components/animated-button";
 import { preferenceGroups } from "@/components/tenant-preferences-dialog";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
@@ -394,39 +395,55 @@ export function ListingDraftForm() {
         <button className="listing-flow-exit" type="button" onClick={() => router.push("/app")}>Exit</button>
       </header>
       <div className="listing-flow-progress" aria-label={`${progress}% complete`}><span style={{ width: `${progress}%` }} /></div>
+      <div className="listing-flow-workspace" data-ui="builder">
+        <nav className="listing-flow-steps" aria-label="Listing steps">
+          <p>Listing progress</p>
+          {flowSteps.map((label, index) => (
+            <button
+              key={label}
+              className={`listing-flow-step${index === step ? " is-current" : ""}${index < step ? " is-complete" : ""}`}
+              type="button"
+              aria-current={index === step ? "step" : undefined}
+              disabled={index > step || busy}
+              onClick={() => { if (index <= step) { setError(""); setNotice(""); setStep(index); } }}
+            >
+              <span className="listing-flow-step__mark">{index < step ? <Check size={14} aria-hidden="true" /> : index + 1}</span>
+              <span>{label}</span>
+            </button>
+          ))}
+        </nav>
       <main className="listing-flow-main" key={step}>
         {step === 0 ? <section className="listing-flow-welcome">
-          <span className="listing-flow-kicker">MAKE YOUR PROPERTY STAND OUT</span>
           <h1>Let’s get your property<br />ready to rent.</h1>
           <p>Add the details tenants need to find the right place. You can save a draft before publishing.</p>
           <div className="listing-flow-welcome__facts"><span><CheckCircle2 />Your listing saves to your landlord profile</span><span><MapPin />Exact location pin and nearby area</span><span><ImagePlus />Up to 10 property photos</span></div>
         </section> : null}
 
         {step === 1 ? <section className="listing-flow-panel">
-          <span className="listing-flow-kicker">BEFORE YOU BEGIN</span><h1>List it right.</h1><p className="listing-flow-intro">A few clear details help tenants understand the property and help Rentra match it accurately.</p>
-          <div className="listing-flow-guidelines"><article><span>01</span><div><h2>Show the real space</h2><p>Upload clear photos that show the rooms and shared areas.</p></div></article><article><span>02</span><div><h2>Describe it accurately</h2><p>Enter the actual amenities, rent, and tenant preferences for this property.</p></div></article><article><span>03</span><div><h2>Pin the exact place</h2><p>Place the marker on the property. Rentra saves the pin and area name from Google Maps.</p></div></article></div>
+          <h1>List it right.</h1><p className="listing-flow-intro">A few clear details help tenants understand the property and help Rentra match it accurately.</p>
+          <div className="listing-flow-guidelines"><article><Check size={17} aria-hidden="true" /><div><h2>Show the real space</h2><p>Upload clear photos that show the rooms and shared areas.</p></div></article><article><Check size={17} aria-hidden="true" /><div><h2>Describe it accurately</h2><p>Enter the actual amenities, rent, and tenant preferences for this property.</p></div></article><article><Check size={17} aria-hidden="true" /><div><h2>Pin the exact place</h2><p>Place the marker on the property. Rentra saves the pin and area name from Google Maps.</p></div></article></div>
         </section> : null}
 
         {step === 2 ? <section className="listing-flow-panel">
-          <span className="listing-flow-kicker">PROPERTY TYPE</span><h1>What are you renting out?</h1><p className="listing-flow-intro">Choose the option that best describes the listing.</p>
+          <h1>What are you renting out?</h1><p className="listing-flow-intro">Choose the option that best describes the listing.</p>
           <div className="listing-flow-type-grid">
             {(propertyTypeAttribute?.options ?? []).map((option) => <button key={option.id} type="button" className={`listing-flow-type-card${propertyType === option.label ? " is-selected" : ""}`} aria-pressed={propertyType === option.label} onClick={() => setPropertyType(option.label)}><span className="listing-flow-type-card__icon"><MapPin /></span><strong>{prettyKey(option.label)}</strong><span>{option.label === "full_flat" ? "A private apartment" : option.label === "single_room" ? "One room in a shared property" : "A complete house"}</span>{propertyType === option.label ? <CheckCircle2 className="listing-flow-type-card__check" /> : null}</button>)}
           </div>
         </section> : null}
 
         {step === 3 ? <section className="listing-flow-panel listing-flow-panel--narrow">
-          <span className="listing-flow-kicker">LISTING TITLE</span><h1>Give your listing a suitable title.</h1><p className="listing-flow-intro">Keep it clear and specific so tenants can recognize the property.</p>
+          <h1>Give your listing a suitable title.</h1><p className="listing-flow-intro">Keep it clear and specific so tenants can recognize the property.</p>
           <label className="listing-flow-field"><span>Property title</span><input autoFocus maxLength={500} value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Bright two-bedroom flat in Lazimpat" /><small>{title.length}/500</small></label>
         </section> : null}
 
         {step === 4 ? <section className="listing-flow-panel">
-          <span className="listing-flow-kicker">PROPERTY LOCATION</span><h1>Drop a pin on your property.</h1><p className="listing-flow-intro">Search for the area, then click the exact building on the map. Google Maps will fill the nearby area name for you.</p>
+          <h1>Drop a pin on your property.</h1><p className="listing-flow-intro">Search for the area, then click the exact building on the map. Google Maps will fill the nearby area name for you.</p>
           <ListingLocationPicker point={point} onChange={(nextPoint) => { setPoint(nextPoint); setLocationLabel(""); }} locationLabel={locationLabel} onLocationLabelChange={setLocationLabel} />
           <label className="listing-flow-field listing-flow-field--area"><span>Nearby area from Google Maps</span><input maxLength={180} value={locationLabel} onChange={(event) => setLocationLabel(event.target.value)} placeholder="Filled when you drop a pin" /><small>This name is saved with the exact map coordinates.</small></label>
         </section> : null}
 
         {step === 5 ? <section className="listing-flow-panel">
-          <span className="listing-flow-kicker">PROPERTY DETAILS</span><h1>Tell tenants what the property includes.</h1><p className="listing-flow-intro">Add a description and the facts used on your listing card and detail page.</p>
+          <h1>Tell tenants what the property includes.</h1><p className="listing-flow-intro">Add a description and the facts used on your listing card and detail page.</p>
           <label className="listing-flow-field"><span>Description <em>Optional</em></span><textarea rows={5} maxLength={3000} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Describe the layout, natural light, nearby essentials, or anything else tenants should know." /><small>{description.length}/3000</small></label>
           <div className="listing-flow-numeric-grid">
             {numericFields.map((field) => <label className="listing-flow-field" key={field.key}><span>{prettyKey(field.key)}{requiredNumericKeys.has(field.key) ? <b>Required</b> : null}</span><div className="listing-flow-number"><input type="number" min={field.key === "total_floors" ? "1" : "0"} step={field.unit === "count" ? "1" : "any"} value={numeric[field.key] ?? ""} onChange={(event) => setNumeric((current) => ({ ...current, [field.key]: event.target.value }))} placeholder={field.unit === "count" ? "0" : "Add value"} /><em>{field.unit === "count" ? "count" : field.unit === "feet" ? "ft" : field.unit === "kilometers" ? "km" : field.unit}</em></div>{numericHints[field.key] ? <small>{numericHints[field.key]}</small> : null}</label>)}
@@ -435,12 +452,12 @@ export function ListingDraftForm() {
         </section> : null}
 
         {step === 6 ? <section className="listing-flow-panel">
-          <span className="listing-flow-kicker">AMENITIES & REQUIREMENTS</span><h1>What does this property offer?</h1><p className="listing-flow-intro">These answers describe this listing. Required items must be answered before you can publish.</p>
+          <h1>What does this property offer?</h1><p className="listing-flow-intro">These answers describe this listing. Required items must be answered before you can publish.</p>
           <div className="listing-flow-attribute-list">{amenityAttributes.map(renderAttribute)}</div>
         </section> : null}
 
         {step === 7 ? <section className="listing-flow-panel">
-          <span className="listing-flow-kicker">TENANT PREFERENCES</span><h1>Who is this property right for?</h1><p className="listing-flow-intro">Your landlord profile defaults are prefilled. Adjust any choice for this property; it won’t change your other listings.</p>
+          <h1>Who is this property right for?</h1><p className="listing-flow-intro">Your landlord profile defaults are prefilled. Adjust any choice for this property; it won’t change your other listings.</p>
           {preferencesNote ? <p className={`listing-flow-pref-note${preferencesReady ? "" : " is-loading"}`}>{preferencesReady ? <CheckCircle2 /> : null}{preferencesNote}</p> : null}
           <div className="listing-flow-preferences">{preferenceGroups.map((group) => {
             const groupValues = preferences[group.key] as string[];
@@ -452,7 +469,7 @@ export function ListingDraftForm() {
         </section> : null}
 
         {step === 8 ? <section className="listing-flow-panel">
-          <span className="listing-flow-kicker">PROPERTY PHOTOS</span><h1>Show the property off.</h1><p className="listing-flow-intro">Add up to 10 clear JPG, PNG, or WebP photos, 5 MB each. Photos upload to your listing when you save or publish.</p>
+          <h1>Show the property off.</h1><p className="listing-flow-intro">Add up to 10 clear JPG, PNG, or WebP photos, 5 MB each. Photos upload to your listing when you save or publish.</p>
           <label className="listing-flow-upload" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); addPhotoFiles(Array.from(event.dataTransfer.files)); }}><input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy} onChange={handlePhotos} /><UploadCloud /><strong>Add property photos</strong><span>Select files or drag them here · up to 10 images</span></label>
           {savedPhotos.length + photos.length ? <div className="listing-flow-photo-grid">
             {savedPhotos.map((photo, index) => <figure key={photo.id}><img src={photo.thumb_url ?? photo.original_url} alt={`Saved property photo ${index + 1}`} /><button type="button" disabled={busy} onClick={() => void removeSavedPhoto(photo.id)} aria-label={`Remove saved photo ${index + 1}`}><Trash2 size={16} /></button><figcaption>{index === 0 ? "Cover photo" : `Photo ${index + 1}`}</figcaption></figure>)}
@@ -461,14 +478,14 @@ export function ListingDraftForm() {
         </section> : null}
 
         {step === 9 ? <section className="listing-flow-panel listing-flow-panel--narrow">
-          <span className="listing-flow-kicker">MONTHLY RENT</span><h1>Set your rent price.</h1><p className="listing-flow-intro">Enter the monthly rent in Nepalese rupees.</p>
+          <h1>Set your rent price.</h1><p className="listing-flow-intro">Enter the monthly rent in Nepalese rupees.</p>
           <label className="listing-flow-field"><span>Monthly rent</span><div className="listing-flow-rent"><span>Rs.</span><input autoFocus type="number" min="1" step="1" value={rent} onChange={(event) => setRent(event.target.value)} placeholder="70,000" /><span>/ month</span></div></label>
         </section> : null}
 
         {step === 10 ? <section className="listing-flow-panel">
-          <span className="listing-flow-kicker">READY TO GO</span><h1>Review and publish.</h1><p className="listing-flow-intro">Save this as a draft to finish later, or publish it now to make it visible to tenants.</p>
+          <h1>Review and publish.</h1><p className="listing-flow-intro">Save this as a draft to finish later, or publish it now to make it visible to tenants.</p>
           <div className="listing-flow-review"><div className="listing-flow-review__cover">{savedPhotos[0] ? <img src={savedPhotos[0].thumb_url ?? savedPhotos[0].original_url} alt="Property cover" /> : photos[0] ? <img src={photos[0].preview} alt="Property cover preview" /> : <div><ImagePlus /><span>No cover photo selected</span></div>}</div><div className="listing-flow-review__details"><span>{prettyKey(propertyType || "property_type")}</span><h2>{title || "Untitled property"}</h2><p><MapPin size={16} />{locationLabel || "Location not selected"}</p><strong>Rs. {rent ? Number(rent).toLocaleString("en-NP") : "—"}<small>/ month</small></strong><p>{savedPhotos.length + photos.length} photo{savedPhotos.length + photos.length === 1 ? "" : "s"} · {Object.values(answers).filter((values) => values.length).length + preferenceGroups.filter((group) => preferences[group.key].length).length} property answers</p></div></div>
-          {description.trim() ? <div className="listing-flow-review__description"><h3>Description</h3><p>{description}</p></div> : null}
+          {description.trim() ? <div className="listing-flow-review__description"><h3>About this property</h3><p>{description}</p></div> : null}
           <label className="listing-flow-field"><span>WhatsApp number for tenant enquiries</span><input type="tel" value={whatsapp} onChange={(event) => setWhatsapp(event.target.value)} placeholder="+977 98XXXXXXXX" /><small>Required by Rentra before a listing can be published.</small></label>
           <div className="listing-flow-finish-note"><CheckCircle2 /><p>Submitting publishes your listing to Rentra and connects it to your landlord profile.</p></div>
         </section> : null}
@@ -476,14 +493,35 @@ export function ListingDraftForm() {
         {error ? <p className="listing-flow-error" role="alert">{error}</p> : null}
         {notice ? <p className="listing-flow-notice" role="status">{notice}</p> : null}
       </main>
+        <aside className="listing-flow-preview" aria-label="Live property summary">
+          <p className="listing-flow-preview__eyebrow">Your listing</p>
+          <div className="listing-flow-preview__cover">
+            {savedPhotos[0] ? <img src={savedPhotos[0].thumb_url ?? savedPhotos[0].original_url} alt="Property cover" />
+              : photos[0] ? <img src={photos[0].preview} alt="Property cover preview" />
+                : <div><ImagePlus size={22} aria-hidden="true" /><span>Cover photo will appear here</span></div>}
+          </div>
+          <div className="listing-flow-preview__details">
+            <span>{propertyType ? prettyKey(propertyType) : "Property type not selected"}</span>
+            <h2>{title.trim() || "Untitled property"}</h2>
+            <p><MapPin size={15} aria-hidden="true" />{locationLabel.trim() || "Location not added"}</p>
+            <strong>{rent ? `Rs. ${Number(rent).toLocaleString("en-NP")}` : "Monthly rent not set"}<small>{rent ? "/ month" : ""}</small></strong>
+          </div>
+          <div className="listing-flow-preview__facts">
+            <div><span>Photos</span><strong>{savedPhotos.length + photos.length} / 10</strong></div>
+            <div><span>Bedrooms</span><strong>{numeric.bedrooms || "—"}</strong></div>
+            <div><span>Bathrooms</span><strong>{numeric.bathrooms_total || "—"}</strong></div>
+          </div>
+          <p className="listing-flow-preview__note">Updates as you add details. Only information you enter is shown.</p>
+        </aside>
+      </div>
 
       <footer className="listing-flow-footer">
-        <div className="listing-flow-footer__dots" aria-label={`Step ${step + 1} of ${flowSteps.length}`}>{flowSteps.slice(1, -1).map((label, index) => <span key={label} className={step === index + 1 ? "is-current" : step > index + 1 ? "is-done" : ""} />)}</div>
+        <div className="listing-flow-footer__meta"><span>Step {step + 1} of {flowSteps.length}</span><strong>{flowSteps[step]}</strong></div>
         <div className="listing-flow-footer__actions">
           {step === 10 ? <>
-            <button className="listing-flow-secondary" type="button" disabled={busy} onClick={() => void saveListing(false)}><Save size={17} />Save draft & quit</button>
-            <button className="listing-flow-primary" type="button" disabled={busy} onClick={() => void saveListing(true)}>{busy ? <><LoaderCircle className="listing-flow-spin" />{busyLabel || "Saving"}</> : <>Publish property<ArrowRight size={18} /></>}</button>
-          </> : <button className="listing-flow-primary" type="button" disabled={busy || (step === 7 && !preferencesReady)} onClick={step === 0 ? () => setStep(1) : step === 10 ? undefined : nextStep}>{step === 0 ? <>Get started<ArrowRight size={18} /></> : <>Continue<ChevronRight size={18} /></>}</button>}
+            <AnimatedLinkButton variant="outline" className="listing-flow-action listing-flow-secondary" disabled={busy} onClick={() => void saveListing(false)} icon={<Save size={17} />}>Save draft & quit</AnimatedLinkButton>
+            <AnimatedLinkButton className="listing-flow-action listing-flow-primary" disabled={busy} onClick={() => void saveListing(true)} icon={busy ? <LoaderCircle className="listing-flow-spin" /> : undefined}>{busy ? busyLabel || "Saving" : <>Publish property<ArrowRight size={18} /></>}</AnimatedLinkButton>
+          </> : <AnimatedLinkButton className="listing-flow-action listing-flow-primary" disabled={busy || (step === 7 && !preferencesReady)} onClick={step === 0 ? () => setStep(1) : nextStep} icon={step === 0 ? <ArrowRight size={18} /> : <ChevronRight size={18} />}>{step === 0 ? "Get started" : "Continue"}</AnimatedLinkButton>}
         </div>
       </footer>
     </div>

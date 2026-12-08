@@ -69,16 +69,6 @@ function previewListings(prefix: string): Listing[] {
   }));
 }
 
-const featuredPreview: Listing = {
-  id: "featured-preview",
-  title: "Narayanchaur, Naxal",
-  bedrooms: 2,
-  bathrooms_total: 3,
-  rent_amount: "100000",
-  photos: [{ original_url: "/rentra-cards/16862.png" }],
-  is_preview: true,
-};
-
 export function TenantHome({ firstName }: { firstName: string }) {
   const [forYou, setForYou] = useState<Listing[]>([]);
   const [newListings, setNewListings] = useState<Listing[]>([]);
@@ -220,11 +210,7 @@ export function TenantHome({ firstName }: { firstName: string }) {
         <ListingSection title="For You" listings={forYou} loading={loading} savedIds={savedIds} previewSavedIds={previewSavedIds} savingIds={savingIds} onToggleSaved={toggleSaved} />
         <FeaturedSection
           loading={loading}
-          listings={(() => {
-            const allListings = uniqueListings([...forYou, ...newListings]);
-            const featuredListings = allListings.filter((listing) => listing.is_featured);
-            return featuredListings.length ? featuredListings : allListings;
-          })()}
+          listings={uniqueListings([...forYou, ...newListings]).filter((listing) => listing.is_featured)}
         />
         <ListingSection title="New Listings" listings={newListings} loading={loading} savedIds={savedIds} previewSavedIds={previewSavedIds} savingIds={savingIds} onToggleSaved={toggleSaved} />
         <ListingSection title="Your Saved Listings" listings={savedListings} loading={loading} savedIds={savedIds} previewSavedIds={previewSavedIds} savingIds={savingIds} onToggleSaved={toggleSaved} />
@@ -305,16 +291,15 @@ function ListingSkeleton() {
 
 function FeaturedSection({ loading, listings }: { loading: boolean; listings: Listing[] }) {
   const [slide, setSlide] = useState(0);
-  const preview = listings.length === 0;
-  const visibleListings = preview ? [featuredPreview] : uniqueListings(listings).slice(0, 3);
-  const featured = visibleListings[slide] ?? featuredPreview;
+  const visibleListings = uniqueListings(listings).slice(0, 3);
+  const featured = visibleListings[slide] ?? null;
   return (
     <section className="tenant-featured-section" aria-label="Featured">
       <h2>Featured</h2>
       {loading ? <div className="tenant-featured-skeleton" aria-hidden="true" /> : (
         featured ? <FeaturedCard listing={featured} /> : <div className="tenant-featured-empty"><p>Featured homes will appear here as they become available.</p></div>
       )}
-      {preview ? <img className="tenant-featured-reference-dots" src="/rentra-cards/60d02.svg" alt="Featured slide 2 of 3" /> : visibleListings.length > 1 ? (
+      {!loading && visibleListings.length > 1 ? (
         <div className="tenant-featured-dots" aria-label="Featured property carousel">
           {visibleListings.map((listing, index) => <button key={listing.id} className={index === slide ? "is-active" : ""} type="button" aria-label={`Show featured property ${index + 1}`} aria-pressed={index === slide} onClick={() => setSlide(index)} />)}
         </div>

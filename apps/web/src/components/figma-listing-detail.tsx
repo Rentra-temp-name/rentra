@@ -1,5 +1,5 @@
 import type { ListingDetailData } from "@/components/listing-detail";
-import { ListingDetailSections } from "@/components/listing-detail-sections";
+import { ListingDetailSections, formatNumeric } from "@/components/listing-detail-sections";
 import { ListingPhotoGallery } from "@/components/listing-photo-gallery";
 import { AnimatedLinkButton } from "@/components/animated-button";
 
@@ -124,7 +124,7 @@ export function FigmaListingDetail({
                 data-node-id="1:49"
                 style={{ fontVariationSettings: '"wdth" 100' }}
               >
-                {listing.numeric.bedrooms ?? "0"} Bed
+                {formatNumeric(listing.numeric.bedrooms ?? "0")} Bed
               </p>
               <div className="relative shrink-0 size-[8px]" data-node-id="1:50">
                 <img
@@ -138,7 +138,7 @@ export function FigmaListingDetail({
                 data-node-id="1:51"
                 style={{ fontVariationSettings: '"wdth" 100' }}
               >
-                {listing.numeric.bathrooms_total ?? "0"} Bath
+                {formatNumeric(listing.numeric.bathrooms_total ?? "0")} Bath
               </p>
               <div className="relative shrink-0 size-[8px]" data-node-id="1:52">
                 <img
@@ -152,7 +152,7 @@ export function FigmaListingDetail({
                 data-node-id="1:53"
                 style={{ fontVariationSettings: '"wdth" 100' }}
               >
-                {listing.numeric.size_value ?? "5000"} Sq.ft
+                {formatNumeric(listing.numeric.size_value ?? "5000")} Sq.ft
               </p>
             </div>
             <div

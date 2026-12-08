@@ -266,3 +266,12 @@ Append new entries at the bottom only; never edit or delete older entries. The b
 
 ## 2026-12-08: next work session checklist
 - Made tomorrow's order explicit in [next work session](next-work-session.md): fix photo opening, tenant Featured routing, location labels, whole-number formatting, and description placement; then diagnose match highlighting and polish the desktop landlord enlistment flow without regressing the working listing path.
+
+
+## 2026-12-09: tenant listing details and landlord enlistment polish
+- Tenant detail now keeps the saved locality label, formats numeric values without unnecessary decimal zeroes, and separates landlord prose into “About this property.” The photo viewer uses a body-level dialog and keyboard-accessible open control.
+- Removed the fake Featured fallback; the section only displays records explicitly marked featured. Normal landlord listings continue through For You and New Listings.
+- Reworked the landlord enlistment screen into a responsive progress / form / live-summary workspace using the shared Rentra action buttons. Existing inputs and API save/publish paths remain in place.
+- Match highlighting is blocked by missing backend detail metadata: `/matches` returns group-level ranking plus miss strings, and `/listings/{id}` has no tenant-specific per-field checks. The follow-up is an authenticated match-detail payload using existing matching rules, with no change to ranking.
+- Taste lint, API Python compilation, and the Next.js production build passed. Automated visual inspection could not open a browser in this environment; manual visual review remains.
+- Added [landlord enlistment design notes](design-system/landlord-enlistment.md) and updated [next work session](next-work-session.md).

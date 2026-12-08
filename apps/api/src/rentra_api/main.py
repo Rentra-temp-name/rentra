@@ -3041,7 +3041,7 @@ def read_public_listing(listing_ref: str) -> dict[str, Any]:
     if row is None:
         raise HTTPException(status_code=404, detail={"code": "listing_not_found", "message": "Listing not found"})
     listing = _listing_result(row)
-    listing["location_label"] = _listing_locality(float(row[3]), float(row[4]))
+    listing["location_label"] = row[12] or _listing_locality(float(row[3]), float(row[4]))
     listing["photos"] = photos
     listing["numeric"] = {field: str(value) for field, value in numeric}
     listing["floor_positions"] = [floor[0] for floor in floor_positions]

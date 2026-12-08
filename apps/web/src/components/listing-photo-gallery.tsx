@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Maximize2, X } from "lucide-react";
 import type { ListingDetailData } from "@/components/listing-detail";
 
@@ -53,7 +54,7 @@ export function ListingPhotoGallery({ photos, fallbackPhoto }: Props) {
   return (
     <div className="listing-photo-gallery">
       <div className="listing-photo-gallery__frame">
-        {activePhoto ? <img className="listing-photo-gallery__image" src={activePhoto} alt="Open listing photo gallery" onClick={() => setIsGalleryOpen(true)} /> : <div className="listing-photo-gallery__empty" role="img" aria-label="No listing photos available">Photos unavailable</div>}
+        {activePhoto ? <button className="listing-photo-gallery__open" type="button" aria-label="Open listing photo gallery" onClick={() => setIsGalleryOpen(true)}><img className="listing-photo-gallery__image" src={activePhoto} alt="" /></button> : <div className="listing-photo-gallery__empty" role="img" aria-label="No listing photos available">Photos unavailable</div>}
         <div className="listing-photo-gallery__top-actions">
           <button className="listing-photo-gallery__see-all" type="button" onClick={() => setIsGalleryOpen(true)}>
             <span>See all</span>
@@ -87,7 +88,7 @@ export function ListingPhotoGallery({ photos, fallbackPhoto }: Props) {
             ))
           : <span className="listing-photo-gallery__dot is-active" />}
       </div>
-      {isGalleryOpen && activePhoto ? (
+      {isGalleryOpen && activePhoto ? createPortal((
         <div className="listing-photo-gallery__overlay" role="dialog" aria-modal="true" aria-label="Listing photos" onClick={() => setIsGalleryOpen(false)}>
           <button className="listing-photo-gallery__close" type="button" aria-label="Close gallery" onClick={() => setIsGalleryOpen(false)}>
             <X size={22} aria-hidden="true" />
@@ -104,7 +105,7 @@ export function ListingPhotoGallery({ photos, fallbackPhoto }: Props) {
             </>
           ) : null}
         </div>
-      ) : null}
+      ), document.body) : null}
     </div>
   );
 }

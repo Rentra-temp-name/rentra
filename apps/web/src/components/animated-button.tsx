@@ -10,6 +10,7 @@ type AnimatedLinkButtonProps = {
   target?: "_blank" | "_self";
   rel?: string;
   ariaLabel?: string;
+  disabled?: boolean;
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
 };
 
@@ -23,6 +24,7 @@ export function AnimatedLinkButton({
   target,
   rel,
   ariaLabel,
+  disabled = false,
   onClick,
 }: AnimatedLinkButtonProps) {
   const classes = ["tenant-button", `tenant-button--${variant}`, `tenant-button--${size}`, className]
@@ -35,9 +37,10 @@ export function AnimatedLinkButton({
       <button
         className={classes}
         type="button"
-        aria-disabled={onClick ? undefined : "true"}
+        disabled={disabled}
+        aria-disabled={disabled || !onClick ? "true" : undefined}
         aria-label={ariaLabel}
-        onClick={onClick ?? ((event) => event.preventDefault())}
+        onClick={disabled ? undefined : onClick ?? ((event) => event.preventDefault())}
       >
         {content}
       </button>

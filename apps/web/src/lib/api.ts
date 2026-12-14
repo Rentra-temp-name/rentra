@@ -6,7 +6,16 @@ export type Profile = {
   whatsapp: string | null;
   active_role: ActiveRole | null;
   avatar_url: string | null;
+  bio: string | null;
   created_at: string;
+};
+
+export type PublicProfile = Pick<Profile, "display_name" | "whatsapp" | "active_role" | "avatar_url" | "bio"> & {
+  profile_id: string;
+  preferences: LandlordPreferences;
+  preference_match_status: Record<string, "Match" | "Conflict">;
+  active_listings_count: number;
+  other_listings_count: number;
 };
 
 export type TenantPreferenceCategory =
@@ -190,6 +199,21 @@ export async function getMyProfile(accessToken: string): Promise<Profile> {
   return (await response.json()) as Profile;
 }
 
+export async function getPublicProfile(profileId: string, accessToken?: string): Promise<PublicProfile> {
+  const response = await fetch(apiUrl(`/profiles/${encodeURIComponent(profileId)}`), {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return (await response.json()) as PublicProfile;
+}
+
+export async function getPublicProfileListings(profileId: string): Promise<OwnerListing[]> {
+  const response = await fetch(apiUrl(`/profiles/${encodeURIComponent(profileId)}/listings`), { cache: "no-store" });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return ((await response.json()) as { listings: OwnerListing[] }).listings;
+}
+
 export async function getMyTenantPreferences(accessToken: string): Promise<TenantPreferences> {
   const response = await fetch(apiUrl("/me/preferences"), {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -347,7 +371,7 @@ export function googleAvatarFromMetadata(metadata: Record<string, unknown> | nul
 
 export async function updateMyProfile(
   accessToken: string,
-  updates: Partial<Pick<Profile, "display_name" | "whatsapp" | "active_role" | "avatar_url">>,
+  updates: Partial<Pick<Profile, "display_name" | "whatsapp" | "active_role" | "avatar_url" | "bio">> & { confirm?: boolean },
 ): Promise<Profile> {
   const response = await fetch(apiUrl("/me"), {
     method: "PUT",
@@ -360,6 +384,30 @@ export async function updateMyProfile(
   });
   if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
   return (await response.json()) as Profile;
+}
+
+export async function uploadMyAvatar(accessToken: string, file: File): Promise<Profile> {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await fetch(apiUrl("/me/avatar"), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}` },
+    body: form,
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return (await response.json()) as Profile;
+}
+
+export async function deleteMyProfile(accessToken: string): Promise<{ deleted?: boolean; status?: string }> {
+  const response = await fetch(apiUrl("/me"), {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm: true }),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return (await response.json()) as { deleted?: boolean; status?: string };
 }
 
 export async function updateActiveRole(

@@ -1,0 +1,36 @@
+.listing-contact-buttons {
+  display: flex;
+  width: min(389px, 100%);
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+}
+
+.listing-contact-buttons .listing-handoff-action-button {
+  box-sizing: border-box;
+  flex: 0 0 154px;
+  width: 154px;
+  height: 50.769px;
+  min-height: 50.769px;
+  padding: 15px 19px;
+  border-radius: 20px;
+  font-family: Inter, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: normal;
+}
+
+.listing-contact-buttons .listing-handoff-action-button .tenant-button__content { gap: 10px; }
+.listing-contact-buttons .listing-handoff-action-button img { flex: 0 0 auto; }
+.listing-contact-buttons .listing-handoff-action-button .listing-handoff-call-icon { width: 18.5px; height: 18.5px; }
+.listing-contact-buttons .listing-handoff-action-button .listing-handoff-message-icon { width: 18px; height: 18px; }
+.listing-contact-buttons .listing-handoff-action-button.tenant-button--outline::before { border-width: 2px; }
+.listing-contact-buttons .listing-handoff-action-button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; }
+
+@media (max-width: 900px) {
+  .listing-contact-buttons { gap: 12px; }
+}
+
+@media (max-width: 360px) {
+  .listing-contact-buttons { flex-direction: column; gap: 12px; }
+}

@@ -5,7 +5,7 @@ import { ChevronDown } from "lucide-react";
 import type { ListingDetailData } from "@/components/listing-detail";
 
 type MatchStatus = "Match" | "Conflict";
-type DetailItem = { id: string; label: string; value: string; icon: string; status?: MatchStatus };
+export type DetailItem = { id: string; label: string; value: string; icon: string; status?: MatchStatus };
 
 const icon = (name: string) => `/icons/listing-detail/${name}.svg`;
 const optionLabels: Record<string, string> = {
@@ -155,7 +155,10 @@ function makeAmenityItems(listing: ListingDetailData, isPreview: boolean) {
   }));
 }
 
-function makePreferenceItems(listing: ListingDetailData, isPreview: boolean) {
+export function makePreferenceItems(
+  listing: Pick<ListingDetailData, "answers"> & Partial<Pick<ListingDetailData, "preference_match_status">>,
+  isPreview = false,
+) {
   const fields: [string, string, string][] = [
     ["tenant_type", "Tenant type", "material-symbols-light--groups-outline"],
     ["pets", "Pets", "guidance--no-pets-allowed"],
@@ -180,7 +183,7 @@ function makePreferenceItems(listing: ListingDetailData, isPreview: boolean) {
   }));
 }
 
-function DetailTile({ item, numeric = false }: { item: DetailItem; numeric?: boolean }) {
+export function DetailTile({ item, numeric = false }: { item: DetailItem; numeric?: boolean }) {
   return (
     <article className={`listing-detail-tile${numeric ? " is-numeric" : ""}${item.status === "Conflict" ? " is-conflict" : ""}`}>
       <img className="listing-detail-tile__icon" src={icon(item.icon)} alt="" />

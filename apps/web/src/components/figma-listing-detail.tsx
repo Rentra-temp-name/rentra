@@ -1,7 +1,16 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { Building2, ChevronDown, Share2, SlidersHorizontal, X } from "lucide-react";
 import type { ListingDetailData } from "@/components/listing-detail";
-import { ListingDetailSections, formatNumeric } from "@/components/listing-detail-sections";
+import { DetailTile, ListingDetailSections, formatNumeric, makePreferenceItems } from "@/components/listing-detail-sections";
 import { ListingPhotoGallery } from "@/components/listing-photo-gallery";
+import { ListingContactButtons } from "@/components/listing-contact-buttons";
 import { AnimatedLinkButton } from "@/components/animated-button";
+import { useDialogScrollLock } from "@/lib/use-dialog-scroll-lock";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { getPublicProfile, type PublicProfile } from "@/lib/api";
 
 const assetPathPrefix = "/assets";
 const imgBasemapImage = `${assetPathPrefix}/d6c9f.png`;
@@ -13,8 +22,6 @@ const imgHeroiconsOutlineStatusOnline = `${assetPathPrefix}/26bc2.svg`;
 const imgEllipse4 = `${assetPathPrefix}/5a07e.svg`;
 const imgWeuiArrowOutlined = `${assetPathPrefix}/3ed55.svg`;
 const imgWeuiArrowOutlined1 = `${assetPathPrefix}/84591.svg`;
-const imgVector3 = `${assetPathPrefix}/8b294.svg`;
-const imgVector4 = `${assetPathPrefix}/18067.svg`;
 
 export function FigmaListingDetail({
   listing,
@@ -29,6 +36,47 @@ export function FigmaListingDetail({
   saveError: string;
   onToggleSaved: () => void;
 }) {
+  const [listerProfileOpen, setListerProfileOpen] = useState(false);
+  const [preferencesExpanded, setPreferencesExpanded] = useState(false);
+  const [publicProfile, setPublicProfile] = useState<PublicProfile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const listerProfileDialogRef = useRef<HTMLDialogElement>(null);
+  useDialogScrollLock(listerProfileOpen);
+  useEffect(() => {
+    let active = true;
+    if (!listerProfileOpen || !listing.owner_profile_id) {
+      setPublicProfile(null);
+      setProfileLoading(false);
+      return;
+    }
+    setProfileLoading(true);
+    void (async () => {
+      try {
+        let accessToken: string | undefined;
+        try {
+          const supabase = createSupabaseBrowserClient();
+          const { data: { session } } = await supabase.auth.getSession();
+          accessToken = session?.access_token;
+        } catch {
+          // Public profile data can still be loaded while signed out.
+        }
+        const result = await getPublicProfile(listing.owner_profile_id!, accessToken);
+        if (active) setPublicProfile(result);
+      } catch {
+        if (active) setPublicProfile(null);
+      } finally {
+        if (active) setProfileLoading(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [listerProfileOpen, listing.owner_profile_id]);
+  useEffect(() => {
+    const dialog = listerProfileDialogRef.current;
+    if (!dialog) return;
+    if (listerProfileOpen && !dialog.open) dialog.showModal();
+    else if (!listerProfileOpen && dialog.open) dialog.close();
+  }, [listerProfileOpen]);
+
   const previewPhoto = listing.id.includes("preview") ? `${assetPathPrefix}/11b5b.png` : null;
   const listerInitials = (listing.display_name ?? "Rentra")
     .trim()
@@ -53,6 +101,11 @@ export function FigmaListingDetail({
   });
   const whatsappNumber = listing.whatsapp?.replace(/\D/g, "");
   const whatsappHref = whatsappNumber ? `https://wa.me/${whatsappNumber.startsWith("977") ? whatsappNumber : `977${whatsappNumber.replace(/^0/, "")}`}` : null;
+  const profileName = publicProfile?.display_name ?? listing.display_name ?? "Landlord";
+  const profileInitials = profileName.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join("");
+  const profilePreferenceItems = publicProfile
+    ? makePreferenceItems({ answers: publicProfile.preferences.selections, preference_match_status: publicProfile.preference_match_status })
+    : [];
   const postedAge = (value: string) => { const days = Math.floor(Math.max(0, Date.now() - new Date(value).getTime()) / 86400000); return !Number.isFinite(days) || days === 0 ? "Today" : days === 1 ? "1 day ago" : `${days} days ago`; };
   return (
     <div
@@ -252,10 +305,16 @@ export function FigmaListingDetail({
               className="content-stretch flex items-center relative shrink-0"
               data-node-id="1:77"
             >
-              <div
-                className="listing-lister-card bg-[#fafafa] content-stretch drop-shadow-[0px_2px_7.5px_rgba(104,104,104,0.08)] flex gap-[20px] items-center pl-[10px] pr-[25px] py-[10px] relative rounded-[30px] shrink-0"
+              <button
+                type="button"
+                className="listing-lister-card-trigger"
+                aria-haspopup="dialog"
+                aria-expanded={listerProfileOpen}
+                aria-label={`View ${listing.display_name ?? "owner"}'s profile`}
+                onClick={() => setListerProfileOpen(true)}
                 data-node-id="1:78"
               >
+                <div className="listing-lister-card bg-[#fafafa] content-stretch drop-shadow-[0px_2px_7.5px_rgba(104,104,104,0.08)] flex gap-[20px] items-center pl-[10px] pr-[25px] py-[10px] relative rounded-[30px] shrink-0">
                 <div
                   className="relative flex items-center justify-center overflow-hidden rounded-[50px] shrink-0 size-[61px] bg-[#e8eef5] text-[#2275d8] font-semibold"
                   data-node-id="1:79"
@@ -315,7 +374,8 @@ export function FigmaListingDetail({
                     </div>
                   </div>
                 </div>
-              </div>
+                </div>
+              </button>
             </div>
           </div>
         </div>
@@ -629,27 +689,40 @@ export function FigmaListingDetail({
               </p>
             </div>
           </div>
-          <div className="listing-detail-contact-actions" data-node-id="1:354">
-            <AnimatedLinkButton
-              href={listing.whatsapp ? `tel:${listing.whatsapp}` : null}
-              icon={<img className="listing-handoff-call-icon" src={imgVector3} alt="" aria-hidden="true" />}
-              className="listing-handoff-action-button"
-              ariaLabel="Call the landlord"
-            >Call</AnimatedLinkButton>
-            <AnimatedLinkButton
-              href={whatsappHref}
-              icon={<img className="listing-handoff-message-icon" src={imgVector4} alt="" aria-hidden="true" />}
-              target="_blank"
-              rel="noreferrer"
-              variant="outline"
-              className="listing-handoff-action-button"
-              ariaLabel="Message the landlord"
-            >Message</AnimatedLinkButton>
-          </div>
+          <ListingContactButtons callHref={listing.whatsapp ? `tel:${listing.whatsapp}` : null} messageHref={whatsappHref} className="listing-detail-contact-actions" />
           {saveError ? <p className="listing-detail-save-error" role="alert">{saveError}</p> : null}
         </div>
       </div>
       {null}
+
+      <dialog
+        ref={listerProfileDialogRef}
+        className="lister-profile-dialog"
+        aria-labelledby="lister-profile-title"
+        onClose={() => setListerProfileOpen(false)}
+        onClick={(event) => { if (event.target === event.currentTarget) setListerProfileOpen(false); }}
+      >
+        <button className="lister-profile-dialog__close" type="button" aria-label="Close landlord profile" onClick={() => setListerProfileOpen(false)}><X aria-hidden="true" /></button>
+        <div className="lister-profile-dialog__content">
+          <header className="lister-profile-dialog__topbar">
+            <h2 id="lister-profile-title">Profile</h2>
+            <button type="button" aria-label="Share landlord profile"><Share2 aria-hidden="true" /></button>
+          </header>
+          <section className="lister-profile-dialog__identity">
+            {publicProfile?.avatar_url ?? listing.avatar_url ? <img src={publicProfile?.avatar_url ?? listing.avatar_url!} alt={`${profileName} profile`} /> : <div className="lister-profile-dialog__avatar-fallback" aria-label={`${profileName} profile photo unavailable`}>{profileInitials}</div>}
+            <h3>{profileName}</h3>
+            <p>{(publicProfile?.active_role ?? listing.active_role) === "tenant" ? "Tenant" : (publicProfile?.active_role ?? listing.active_role) === "landlord" ? "Landlord" : "Member"}</p>
+            {publicProfile?.bio ? <p className="lister-profile-dialog__bio">{publicProfile.bio}</p> : profileLoading ? <p className="lister-profile-dialog__bio">Loading profile…</p> : null}
+            <ListingContactButtons callHref={listing.whatsapp ? `tel:${listing.whatsapp}` : null} messageHref={whatsappHref} className="lister-profile-dialog__actions" labels={{ call: "Call landlord", message: "Message landlord" }} />
+          </section>
+          <div className="lister-profile-dialog__rows">
+            <div className="lister-profile-dialog__row"><Building2 aria-hidden="true" /><span>Active Listings</span><strong>{publicProfile?.active_listings_count ?? (profileLoading ? "…" : "—")}</strong></div>
+            <button className="lister-profile-dialog__row" type="button" aria-expanded={preferencesExpanded} onClick={() => setPreferencesExpanded((value) => !value)}><SlidersHorizontal aria-hidden="true" /><span>Preferences</span><ChevronDown className={preferencesExpanded ? "is-expanded" : ""} aria-hidden="true" /></button>
+            {preferencesExpanded ? <div className="lister-profile-dialog__preferences">{profileLoading ? <p>Loading preferences…</p> : profilePreferenceItems.length ? <><div className="listing-detail-section__grid">{profilePreferenceItems.slice(0, 3).map((item) => <DetailTile item={item} key={item.id} />)}</div><Link href={publicProfile ? `/profile/${publicProfile.profile_id}#preferences` : "#"} onClick={() => setListerProfileOpen(false)}>View all</Link></> : <p>No preferences have been set.</p>}</div> : null}
+            {publicProfile ? <Link className="lister-profile-dialog__view-profile" href={`/profile/${publicProfile.profile_id}`} onClick={() => setListerProfileOpen(false)}>View full profile</Link> : null}
+          </div>
+        </div>
+      </dialog>
 
     </div>
   );

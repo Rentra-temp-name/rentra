@@ -82,3 +82,34 @@ The user may not work on Rentra tomorrow. Resume this checklist the next time th
 7. Work on the profile section.
 
 Keep the user in control of local app testing: do not start the web dev server unless they ask.
+
+## 2026-12-11: saved-action performance follow-up
+
+- Measure save and unsave API latency from the tenant UI through the API to the database, including perceived time until the Saved page reflects the change.
+- Find and fix the bottleneck so saving feels extremely fast. Keep the bookmark update optimistic, but verify the persisted result and handle failures cleanly.
+
+## 2026-12-12: end-of-day handoff and next session
+
+### Completed today
+
+- Removed placeholder data from the tenant Home page. The Map page was deliberately left untouched and still needs its own review.
+- Finished the requested sidebar hover/current-page styling work.
+- Finished the Saved page layout and save flow.
+- Finished the profile UI and backend wiring: own profile, edit profile, account settings, public landlord profile pages, landlord preferences/match statuses, and public property cards. The profile bio/avatar schema migration was applied to the connected Supabase project. The user still needs to review the app manually; no web server or tests were run during this handoff.
+- Fixed the profile edit Save button so it submits its form, fixed the public landlord profile Preferences switch, and restored green Match/red Conflict labels on profile preference cards.
+
+### Still open
+
+- For You ranking: pending.
+- Landlord enlistment page: the user completed an audit; requested design tweaks and cleanup remain.
+- Notifications: not done.
+- Final tenant and app cleanup and V1 readiness review remain.
+
+### Next session priority
+
+1. **Map page — top priority.** Review the current map preview and plan/implement the real-data behavior without disturbing it before then.
+2. Tweak and clean up the landlord enlistment page using the user's audit.
+3. Clean up the tenant experience overall.
+4. Continue general cleanup, resolve the remaining For You ranking and notifications work, then review V1 readiness.
+
+Keep the user in control of app review. Do not start npm, the web dev server, or tests unless the user asks.

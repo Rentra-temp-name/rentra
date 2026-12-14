@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { Bell, Bookmark, Building2, CirclePlus, HeartHandshake, House, LogOut, MapPinSearch, Palette, UserRound, type LucideIcon } from "lucide-react";
+import { Bell, Bookmark, Building2, CirclePlus, HeartHandshake, House, LogOut, MapPinSearch, Palette, Settings2, UserRound, type LucideIcon } from "lucide-react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { deleteMyProfile } from "@/lib/api";
+import { AccountSettingsDialog } from "@/components/account-settings-dialog";
 import { TenantPreferencesDialog } from "@/components/tenant-preferences-dialog";
 import { LandlordPreferencesDialog } from "@/components/landlord-preferences-dialog";
 import type { ActiveRole } from "@/lib/api";
@@ -31,6 +33,8 @@ export function AppShell({ children, signedIn, activeRole }: AppShellProps) {
   const [error, setError] = useState("");
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const [preferencesOpen, setPreferencesOpen] = useState(false);
+  const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
+  const [preferencesFromSettings, setPreferencesFromSettings] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const navItems: NavItem[] = activeRole === "landlord" ? [
     { label: "Home", href: "/app", Icon: House },
@@ -60,6 +64,24 @@ export function AppShell({ children, signedIn, activeRole }: AppShellProps) {
     }
     router.replace("/login");
     router.refresh();
+  }
+
+  async function deleteAccount() {
+    const confirmed = window.confirm("Delete your Rentra account? This will start the account deletion process and sign you out.");
+    if (!confirmed) return;
+    setError("");
+    try {
+      const supabase = createSupabaseBrowserClient();
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error("No active session");
+      await deleteMyProfile(session.access_token);
+      await supabase.auth.signOut({ scope: "local" });
+      setAccountSettingsOpen(false);
+      router.replace("/login");
+      router.refresh();
+    } catch {
+      setError("Could not delete your account. Please try again.");
+    }
   }
 
   return (
@@ -94,24 +116,11 @@ export function AppShell({ children, signedIn, activeRole }: AppShellProps) {
                 aria-current={active ? "page" : undefined}
                 title={!expanded ? label : undefined}
               >
-                {active && Icon === House ? (
-                  <svg className="sidebar-icon sidebar-icon--house" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                    <path
-                      d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"
-                      fillRule="evenodd"
-                      clipRule="evenodd"
-                      stroke="currentColor"
-                      strokeWidth="1.7"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                ) : (
-                  <Icon
-                    className={`sidebar-icon sidebar-icon--${href.slice(1)}`}
-                    aria-hidden="true"
-                    strokeWidth={1.7}
-                  />
-                )}
+                <Icon
+                  className={`sidebar-icon sidebar-icon--${href.slice(1)}`}
+                  aria-hidden="true"
+                  strokeWidth={1.7}
+                />
                 <span className="sidebar-link-label" aria-hidden={!expanded}>{label}</span>
               </Link>
             );
@@ -150,15 +159,20 @@ export function AppShell({ children, signedIn, activeRole }: AppShellProps) {
                 <span className="sidebar-link-label" aria-hidden={!expanded}>Account</span>
               </button>
               <div className="sidebar-logout-popup" aria-label="Account menu">
-                <Link className="sidebar-logout-btn" href="/account" onClick={() => setProfileMenuOpen(false)}>
+                <button className="sidebar-logout-btn" type="button" onClick={() => { setProfileMenuOpen(false); setAccountSettingsOpen(true); }}>
+                  <Settings2 aria-hidden="true" />
+                  Settings
+                </button>
+                <Link className="sidebar-logout-btn" href="/profile" onClick={() => setProfileMenuOpen(false)}>
                   <UserRound aria-hidden="true" />
-                  Account
+                  Profile
                 </Link>
                 <button
                   className="sidebar-logout-btn"
                   type="button"
                   onClick={() => {
                     setProfileMenuOpen(false);
+                    setPreferencesFromSettings(false);
                     setPreferencesOpen(true);
                   }}
                 >
@@ -172,7 +186,7 @@ export function AppShell({ children, signedIn, activeRole }: AppShellProps) {
               </div>
             </>
           ) : (
-            <Link className="sidebar-link sidebar-user" href="/login" aria-label="Sign in" title={!expanded ? "Sign in" : undefined}>
+            <Link className={`sidebar-link sidebar-user${pathname === "/login" ? " is-active" : ""}`} href="/login" aria-label="Sign in" aria-current={pathname === "/login" ? "page" : undefined} title={!expanded ? "Sign in" : undefined}>
               <UserRound className="sidebar-icon" aria-hidden="true" strokeWidth={1.7} />
               <span className="sidebar-link-label" aria-hidden={!expanded}>Sign in</span>
             </Link>
@@ -185,8 +199,9 @@ export function AppShell({ children, signedIn, activeRole }: AppShellProps) {
         <main className="app-content">{children}</main>
       </div>
       {activeRole === "landlord"
-        ? <LandlordPreferencesDialog open={preferencesOpen} onClose={() => setPreferencesOpen(false)} />
-        : <TenantPreferencesDialog open={preferencesOpen} onClose={() => setPreferencesOpen(false)} />}
+        ? <LandlordPreferencesDialog open={preferencesOpen} onClose={() => setPreferencesOpen(false)} onBack={preferencesFromSettings ? () => { setPreferencesOpen(false); setPreferencesFromSettings(false); setAccountSettingsOpen(true); } : undefined} />
+        : <TenantPreferencesDialog open={preferencesOpen} onClose={() => setPreferencesOpen(false)} onBack={preferencesFromSettings ? () => { setPreferencesOpen(false); setPreferencesFromSettings(false); setAccountSettingsOpen(true); } : undefined} />}
+      <AccountSettingsDialog open={accountSettingsOpen} onClose={() => setAccountSettingsOpen(false)} onOpenPreferences={() => { setPreferencesFromSettings(true); setAccountSettingsOpen(false); setPreferencesOpen(true); }} onLogout={() => { setAccountSettingsOpen(false); void signOut(); }} onDeleteAccount={() => { void deleteAccount(); }} />
     </div>
   );
 }

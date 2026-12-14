@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { X } from "lucide-react";
+import { ArrowLeft, X } from "lucide-react";
 import { AnimatedLinkButton } from "@/components/animated-button";
 import { preferenceGroups } from "@/components/tenant-preferences-dialog";
 import { emptyLandlordPreferences, getMyLandlordPreferences, saveMyLandlordPreferences, type TenantPreferenceSelections } from "@/lib/api";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useDialogScrollLock } from "@/lib/use-dialog-scroll-lock";
 
-export function LandlordPreferencesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function LandlordPreferencesDialog({ open, onClose, onBack }: { open: boolean; onClose: () => void; onBack?: () => void }) {
+  useDialogScrollLock(open);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const tokenRef = useRef<string | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -91,6 +93,7 @@ export function LandlordPreferencesDialog({ open, onClose }: { open: boolean; on
       onClose={closeDialog}
       onClick={dismissFromBackdrop}
     >
+      {onBack ? <button className="tenant-preferences-dialog__back" type="button" aria-label="Back to Settings" onClick={onBack}><ArrowLeft aria-hidden="true" /></button> : null}
       <button className="tenant-preferences-dialog__close" type="button" aria-label="Close preferences" onClick={closeDialog}><X aria-hidden="true" /></button>
       <div className="tenant-preferences-dialog__content">
         <header className="tenant-preferences-dialog__header">

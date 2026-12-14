@@ -16,6 +16,7 @@ export type ListingDetailData = {
   display_name: string | null;
   active_role: "tenant" | "landlord" | null;
   avatar_url: string | null;
+  owner_profile_id?: string;
   point?: { latitude: number; longitude: number };
   whatsapp: string | null;
   created_at: string;

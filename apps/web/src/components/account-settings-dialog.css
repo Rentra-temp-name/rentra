@@ -1,0 +1,95 @@
+.account-settings-dialog {
+  box-sizing: border-box;
+  width: min(904px, calc(100vw - 32px));
+  max-width: 904px;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 38px 64px 44px;
+  overflow: hidden;
+  border: 1px solid #908e8e;
+  border-radius: 30px;
+  background: #f7f7f7;
+  color: #2b2b2b;
+  font-family: "IBM Plex Sans", sans-serif;
+}
+
+.account-settings-dialog::backdrop { background: rgb(20 20 20 / 38%); }
+.account-settings-dialog[open] { animation: account-settings-rise 180ms ease-out; }
+
+@keyframes account-settings-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+.account-settings-dialog__content {
+  display: flex;
+  max-height: calc(100dvh - 118px);
+  flex-direction: column;
+  gap: 34px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  margin-right: -56px;
+  padding: 0 68px 0 0;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+.account-settings-dialog__close {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #2b2b2b;
+  cursor: pointer;
+}
+
+.account-settings-dialog__close svg { width: 19px; height: 19px; }
+.account-settings-dialog__topbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.account-settings-dialog__topbar h2 { margin: 0; font-size: 28px; font-weight: 500; }
+.account-settings-dialog__topbar > div { display: flex; align-items: center; gap: 10px; }
+.account-settings-dialog__topbar button { display: grid; width: 40px; height: 40px; place-items: center; padding: 0; border: 0; background: transparent; color: #2b2b2b; cursor: pointer; }
+.account-settings-dialog__topbar button svg { width: 20px; height: 20px; stroke-width: 1.7; }
+.account-settings-dialog__topbar .account-settings-dialog__close { width: 32px; height: 40px; }
+
+.account-settings-dialog__identity { display: flex; align-items: center; flex-direction: column; gap: 12px; text-align: center; }
+.account-settings-dialog__identity > img { width: 130px; height: 130px; border-radius: 50%; object-fit: cover; }
+.account-settings-dialog__identity h3 { margin: 4px 0 0; color: #000; font-size: 22px; font-weight: 500; }
+.account-settings-dialog__identity > p { margin: 0; color: #908e8e; font-size: 17px; font-weight: 600; }
+.account-settings-dialog__identity > .account-settings-dialog__bio { max-width: 460px; color: #2b2b2b; font-size: 15px; font-weight: 400; line-height: 1.5; }
+.account-settings-dialog__profile-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
+.account-settings-dialog__profile-actions a,
+.account-settings-dialog__profile-actions button { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; padding: 0 24px; border: 1px solid #2b2b2b; border-radius: 30px; background: transparent; color: #2b2b2b; font: 500 15px/1 "IBM Plex Sans", sans-serif; text-decoration: none; cursor: pointer; }
+
+.account-settings-dialog__section { display: grid; gap: 14px; }
+.account-settings-dialog__section > h3 { margin: 0 10px; color: #908e8e; font-size: 17px; font-weight: 600; }
+.account-settings-dialog__rows { overflow: hidden; border-radius: 20px; background: #fafafa; }
+.account-settings-dialog__row { display: grid; width: 100%; min-height: 68px; grid-template-columns: 28px 1fr 20px; align-items: center; gap: 18px; padding: 14px 20px; border: 0; border-bottom: 1px solid #e1e1e1; background: transparent; color: #2b2b2b; font: 400 16px/1.5 "IBM Plex Sans", sans-serif; text-align: left; cursor: pointer; }
+.account-settings-dialog__row:last-child { border-bottom: 0; }
+.account-settings-dialog__row > svg { width: 24px; height: 24px; stroke-width: 1.7; }
+.account-settings-dialog__row > svg:last-child { width: 18px; height: 18px; justify-self: end; color: #908e8e; }
+.account-settings-dialog__row:hover { background: #f0f0f0; }
+.account-settings-dialog__theme { display: grid; width: 64px; height: 34px; justify-self: end; align-items: center; padding: 3px; border-radius: 18px; background: #e5e5e5; }
+.account-settings-dialog__theme > span { display: grid; width: 28px; height: 28px; place-items: center; border-radius: 50%; background: #fff; color: #2275d8; transition: transform 160ms ease; }
+.account-settings-dialog__theme.is-dark > span { transform: translateX(30px); }
+
+.account-settings-dialog__footer { display: flex; flex-wrap: wrap; gap: 20px; padding: 0 0 0 20px; border: 0; border-top: 0; box-shadow: none; }
+.account-settings-dialog__footer::before { content: none; display: none; }
+.account-settings-dialog__footer .tenant-button { min-width: 0; min-height: 44px; flex: 1 1 calc(50% - 10px); align-self: flex-start; padding: 0 24px; border-radius: 30px; font: 500 16px/1 "IBM Plex Sans", sans-serif; }
+.account-settings-dialog__delete { color: #fff; }
+.account-settings-dialog__delete::before { background: #d40000; }
+.account-settings-dialog__logout { color: var(--color-primary, #2275d8); }
+.account-settings-dialog__logout::before { border: 1px solid var(--color-primary, #2275d8); background: transparent; }
+.account-settings-dialog__footer .tenant-button__content { gap: 9px; }
+.account-settings-dialog__footer .tenant-button__content svg { width: 18px; height: 18px; }
+
+@media (max-width: 700px) {
+  .account-settings-dialog { width: calc(100vw - 24px); max-height: calc(100dvh - 24px); padding: 48px 20px 28px; border-radius: 24px; }
+  .account-settings-dialog__content { max-height: calc(100dvh - 100px); gap: 28px; margin-right: -18px; padding-right: 24px; }
+  .account-settings-dialog__topbar h2 { font-size: 24px; }
+  .account-settings-dialog__identity > img { width: 104px; height: 104px; }
+  .account-settings-dialog__row { min-height: 60px; gap: 12px; padding-inline: 14px; }
+  .account-settings-dialog__footer .tenant-button { flex: 1 1 150px; min-width: 0; }
+}

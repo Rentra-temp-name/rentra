@@ -53,28 +53,11 @@ function uniqueListings(listings: Listing[]) {
   return [...new Map(listings.map((listing) => [listing.id, listing])).values()];
 }
 
-function previewListings(prefix: string): Listing[] {
-  const createdAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
-  return [1, 2, 3].map((number) => ({
-    id: `${prefix}-preview-${number}`,
-    title: "Semi-Furnished Apartment",
-    location_label: "Budhanilkantha, Kathmandu",
-    bedrooms: 1,
-    bathrooms_total: 1,
-    size_value: 5000,
-    rent_amount: "70000",
-    created_at: createdAt,
-    photos: [{ original_url: "/rentra-cards/d17d3.png", thumb_url: "/rentra-cards/d17d3.png" }],
-    is_preview: true,
-  }));
-}
-
 export function TenantHome({ firstName }: { firstName: string }) {
   const [forYou, setForYou] = useState<Listing[]>([]);
   const [newListings, setNewListings] = useState<Listing[]>([]);
   const [savedListings, setSavedListings] = useState<Listing[]>([]);
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
-  const [previewSavedIds, setPreviewSavedIds] = useState<Set<string>>(new Set(["saved-preview-1"]));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [savingIds, setSavingIds] = useState<Set<string>>(new Set());
@@ -150,19 +133,19 @@ export function TenantHome({ firstName }: { firstName: string }) {
   }, []);
 
   async function toggleSaved(listing: Listing) {
-    if (listing.is_preview) {
-      setPreviewSavedIds((current) => {
-        const next = new Set(current);
-        if (next.has(listing.id)) next.delete(listing.id);
-        else next.add(listing.id);
-        return next;
-      });
-      return;
-    }
     if (savingIds.has(listing.id)) return;
     const wasSaved = savedIds.has(listing.id);
     setSavingIds((current) => new Set(current).add(listing.id));
     setBookmarkError("");
+    setSavedIds((current) => {
+      const next = new Set(current);
+      if (wasSaved) next.delete(listing.id);
+      else next.add(listing.id);
+      return next;
+    });
+    setSavedListings((current) => wasSaved
+      ? current.filter((item) => item.id !== listing.id)
+      : [listing, ...current.filter((item) => item.id !== listing.id)].slice(0, 6));
     try {
       const supabase = createSupabaseBrowserClient();
       const { data: { session }, error: sessionError } = await supabase.auth.getSession();
@@ -172,15 +155,16 @@ export function TenantHome({ firstName }: { firstName: string }) {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
       if (!response.ok) throw new Error("Could not update saved listings. Please try again.");
+    } catch (caught) {
       setSavedIds((current) => {
         const next = new Set(current);
-        if (wasSaved) next.delete(listing.id);
-        else next.add(listing.id);
+        if (wasSaved) next.add(listing.id);
+        else next.delete(listing.id);
         return next;
       });
-      if (wasSaved) setSavedListings((current) => current.filter((item) => item.id !== listing.id));
-      else setSavedListings((current) => [listing, ...current].slice(0, 6));
-    } catch (caught) {
+      setSavedListings((current) => wasSaved
+        ? [listing, ...current.filter((item) => item.id !== listing.id)].slice(0, 6)
+        : current.filter((item) => item.id !== listing.id));
       setBookmarkError(caught instanceof Error ? caught.message : "Could not update saved listings.");
     } finally {
       setSavingIds((current) => {
@@ -207,13 +191,13 @@ export function TenantHome({ firstName }: { firstName: string }) {
       ) : null}
 
       <div className="tenant-sections" aria-busy={loading}>
-        <ListingSection title="For You" listings={forYou} loading={loading} savedIds={savedIds} previewSavedIds={previewSavedIds} savingIds={savingIds} onToggleSaved={toggleSaved} />
+        <ListingSection title="For You" listings={forYou} loading={loading} savedIds={savedIds} savingIds={savingIds} onToggleSaved={toggleSaved} />
         <FeaturedSection
           loading={loading}
           listings={uniqueListings([...forYou, ...newListings]).filter((listing) => listing.is_featured)}
         />
-        <ListingSection title="New Listings" listings={newListings} loading={loading} savedIds={savedIds} previewSavedIds={previewSavedIds} savingIds={savingIds} onToggleSaved={toggleSaved} />
-        <ListingSection title="Your Saved Listings" listings={savedListings} loading={loading} savedIds={savedIds} previewSavedIds={previewSavedIds} savingIds={savingIds} onToggleSaved={toggleSaved} />
+        <ListingSection title="New Listings" listings={newListings} loading={loading} savedIds={savedIds} savingIds={savingIds} onToggleSaved={toggleSaved} />
+        <ListingSection title="Your Saved Listings" listings={savedListings} loading={loading} savedIds={savedIds} savingIds={savingIds} onToggleSaved={toggleSaved} />
       </div>
     </div>
   );
@@ -233,7 +217,6 @@ function ListingSection({
   listings,
   loading,
   savedIds,
-  previewSavedIds,
   savingIds,
   onToggleSaved,
 }: {
@@ -241,12 +224,9 @@ function ListingSection({
   listings: Listing[];
   loading: boolean;
   savedIds: Set<string>;
-  previewSavedIds: Set<string>;
   savingIds: Set<string>;
   onToggleSaved: (listing: Listing) => void;
 }) {
-  const previewPrefix = title === "Your Saved Listings" ? "saved" : title.replace(/\W+/g, "-").toLowerCase();
-  const displayedListings = listings.length ? listings : previewListings(previewPrefix);
   return (
     <section className="tenant-listing-section" aria-label={title}>
       <div className="tenant-section-heading">
@@ -256,10 +236,10 @@ function ListingSection({
         <div className="tenant-listing-grid" aria-hidden="true">
           {[0, 1, 2].map((item) => <ListingSkeleton key={item} />)}
         </div>
-      ) : displayedListings.length ? (
+      ) : listings.length ? (
         <div className="tenant-listing-grid">
-          {displayedListings.map((listing) => (
-            <MainCard key={listing.id} listing={listing} saved={listing.is_preview ? previewSavedIds.has(listing.id) : savedIds.has(listing.id)} saving={savingIds.has(listing.id)} onToggleSaved={() => onToggleSaved(listing)} />
+          {listings.map((listing) => (
+            <MainCard key={listing.id} listing={listing} saved={savedIds.has(listing.id)} saving={savingIds.has(listing.id)} onToggleSaved={() => onToggleSaved(listing)} />
           ))}
         </div>
       ) : (

@@ -183,24 +183,6 @@
   flex: 0 0 23px;
 }
 
-/* Fill only the solid parts of each current Lucide icon. */
-.sidebar-link.is-active .sidebar-icon--map > path:first-child {
-  fill: currentColor;
-}
-
-.sidebar-link.is-active .sidebar-icon--map > circle:first-of-type {
-  fill: var(--color-background);
-}
-
-.sidebar-link.is-active .sidebar-icon--saved > path {
-  fill: currentColor;
-}
-
-.sidebar-link.is-active .sidebar-icon--account > circle,
-.sidebar-link.is-active .sidebar-icon--account > path {
-  fill: currentColor;
-}
-
 .sidebar-link .sidebar-icon--notification {
   stroke-width: 1.4;
 }
@@ -219,10 +201,53 @@
   transform: translateX(0);
 }
 
-/* Active navigation is shown by the filled icon alone. */
-.sidebar-link:hover,
-.sidebar-link.is-active,
-.icon-button:hover {
+/* Use the account-menu hover fill for navigation hover and current page. */
+.app-sidebar .sidebar-link {
+  position: relative;
+  border-radius: 8px;
+  background: transparent;
+}
+
+.app-sidebar .sidebar-link::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 32px;
+  border-radius: 8px;
+  background: transparent;
+  content: "";
+  transform: translate(-50%, -50%);
+  transition: background 120ms ease;
+}
+
+.app-sidebar[data-expanded="true"] .sidebar-link::before {
+  right: 8px;
+  left: 8px;
+  width: auto;
+  height: 36px;
+  background: transparent;
+  transform: translateY(-50%);
+}
+
+.app-sidebar .sidebar-link:hover::before,
+.app-sidebar .sidebar-link.is-active::before {
+  background: #ebebeb;
+}
+
+.app-sidebar[data-expanded="true"] .sidebar-link:hover::before,
+.app-sidebar[data-expanded="true"] .sidebar-link.is-active::before {
+  background: #ebebeb;
+}
+
+.app-sidebar .sidebar-link > svg,
+.app-sidebar .sidebar-link > .sidebar-link-label {
+  position: relative;
+  z-index: 1;
+}
+
+.app-sidebar .sidebar-link:hover,
+.app-sidebar .sidebar-link.is-active {
   background: transparent;
   color: var(--color-text);
 }
@@ -338,6 +363,19 @@
   .app-sidebar[data-expanded="true"] .sidebar-link {
     justify-content: center;
     padding: 0;
+  }
+
+  .app-sidebar[data-expanded="true"] .sidebar-link::before {
+    left: 50%;
+    right: auto;
+    width: 40px;
+    height: 32px;
+    transform: translate(-50%, -50%);
+  }
+
+  .app-sidebar[data-expanded="true"] .sidebar-link:hover::before,
+  .app-sidebar[data-expanded="true"] .sidebar-link.is-active::before {
+    background: #ebebeb;
   }
 
   .app-sidebar .sidebar-link-label {

@@ -282,3 +282,10 @@ Append new entries at the bottom only; never edit or delete older entries. The b
 - Recorded optional step skipping after reliable autosave in [future ideas](next-work-session.md#future-ideas).
 - Draft saves still require title, location pin, and positive rent because those fields are mandatory in the existing create-listing API. Local app review remains for the user; the app was not launched here.
 - Added the user's next-session checklist to [next work session](next-work-session.md): enlistment design tweaks, removing tenant placeholders, sidebar, ranking/For You, notifications, Saved, and profile. Resume when the user logs in again; tomorrow is tentative.
+
+## 2026-12-12: tenant polish and profile wiring handoff
+
+- Removed tenant Home placeholder content; the Map page was intentionally left as-is. Sidebar styling and the Saved page/save flow were marked complete by the user.
+- Completed profile wiring: own profile and edit form, bio and uploaded avatar storage, Settings actions, public landlord profile data/preferences/match labels, and landlord property cards. Applied `20261211100000_profile_bio_and_avatar.sql` to the connected Supabase project and added the public landlord listing route. The profile edit submit button and public profile section switch were fixed after review.
+- The user still needs to manually review the profile flows in the app. No npm command, dev server, or tests were run for the handoff.
+- Still pending: For You ranking, landlord enlistment design tweaks/cleanup after the user's audit, and notifications. Next session starts with the Map page as the top priority, then enlistment cleanup, tenant cleanup, and the remaining V1 pass. See [next work session](next-work-session.md).

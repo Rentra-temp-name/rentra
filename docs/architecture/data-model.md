@@ -9,9 +9,10 @@ All application tables live in the private `app` schema. PostgREST does not expo
 ### `app.profiles`
 
 - `id` — primary key and foreign key to `auth.users(id)`, `ON DELETE CASCADE`
-- `display_name`, `whatsapp`, `active_role`, `avatar_url`, `deletion_requested_at`, `created_at`
+- `display_name`, `whatsapp`, `active_role`, `avatar_url`, `avatar_path`, `bio`, `deletion_requested_at`, `created_at`
 - `active_role` is selected during onboarding as `tenant` or `landlord` and stored here; it is a switchable UI mode, not authorization.
 - `avatar_url` stores the Google OAuth `picture` metadata URL when it is HTTPS on `googleusercontent.com`; otherwise it is null. The detail page falls back to initials from `display_name`.
+- `avatar_path` stores an owner-uploaded image in the public `profile-avatars` Storage bucket; uploaded objects are constrained to a profile-owned UUID filename and normalized JPEG/PNG/WebP files. `bio` is optional and limited to 500 characters. Both fields are editable through the profile UI and authenticated profile API.
 - WhatsApp is stored in normalized Nepal E.164 form.
 - Clearing WhatsApp through `PUT /me` requires confirmation and archives the owner's active, non-suspended listings. A suspended active listing prevents clearing; a profile trigger also blocks direct clearing while any active listing exists. Restoring a listing that was active, and reactivating, require WhatsApp.
 
@@ -20,9 +21,9 @@ All application tables live in the private `app` schema. PostgREST does not expo
 - One row per profile, keyed by `user_id` and deleted with the profile.
 - Stores the tenant preferences dialog's selected option keys in a private JSONB object and records `updated_at`.
 - Access is through authenticated `GET/PUT /me/preferences`; the API validates the known groups/options and single-select/exclusive rules. RLS scopes reads and writes to the authenticated profile.
-- This saved profile data is separate from `app.requirements`, so changing dialog choices cannot erase numeric or must/nice matching requirements. The matching algorithm does not yet consume this preference object; landlord listing preferences still need their planned form and matching connection.
+- This saved profile data is separate from `app.requirements`, so changing dialog choices cannot erase numeric or must/nice matching requirements. Public landlord profile views compare these saved tenant choices with the landlord's default preferences for display; the comparison does not change `/matches` scoring.
 
-Public profile fields (`display_name`, `whatsapp`, `active_role`, `avatar_url`) are returned only if the profile owns a listing with `status = 'active'` and `suspended_at IS NULL`.
+Public profile fields (`display_name`, `whatsapp`, `active_role`, `avatar_url`, `avatar_path`, `bio`) are returned only if the profile owns a listing with `status = 'active'` and `suspended_at IS NULL`. The public profile API also returns landlord preferences and aggregate listing counts; `/profiles/{profile_id}/listings` returns only non-draft, non-suspended public profile cards. Public property photos and profile avatars are served from their respective public Storage buckets.
 `app.get_connected_profile(p_other_id)` also exposes a profile through an existing connection: a listing owner can read the connector's profile regardless of listing status; a connector can read the owner only while that owner has a publicly visible connected listing. WhatsApp is read live and is null when not saved.
 
 ### `app.tenant_locations`
@@ -38,7 +39,7 @@ The tenant search point is rounded to a coarse grid before storage (never the ex
 Registry values are owner-managed and are not writable by landlords or `rentra_api`.
 `western_commodes` and `indian_squat_toilets` are retired inactive numeric fields; their listing and requirement references were removed.
 
-The registry catalog below preserves the original V1 seed for reference. The approved listing-detail field/input plan and target registry changes are documented separately in [Listing Detail Field and Icon Review](../design-system/listing-detail-icons.md); the user applied its forward migration to Supabase on 2026-11-19. A separate read-only check of the configured Supabase database found `app.profiles.avatar_url` absent; apply the profile migration `20261118130000_profile_google_avatar_and_public_role.sql` to align that database with the profile/API code.
+The registry catalog below preserves the original V1 seed for reference. The approved listing-detail field/input plan and target registry changes are documented separately in [Listing Detail Field and Icon Review](../design-system/listing-detail-icons.md); the user applied its forward migration to Supabase on 2026-11-19. The configured Supabase profile schema was aligned on 2026-12-11 by migration `20261211100000_profile_bio_and_avatar.sql`.
 
 ## Listings
 

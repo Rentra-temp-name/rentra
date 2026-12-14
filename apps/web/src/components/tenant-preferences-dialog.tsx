@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
-import { Check, X } from "lucide-react";
+import { ArrowLeft, Check, X } from "lucide-react";
 import { AnimatedLinkButton } from "@/components/animated-button";
 import {
   emptyTenantPreferences,
@@ -13,6 +13,7 @@ import {
   type TenantAmenitySelections,
 } from "@/lib/api";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { useDialogScrollLock } from "@/lib/use-dialog-scroll-lock";
 import "./tenant-preferences-dialog.css";
 
 export type PreferenceOption = {
@@ -176,7 +177,8 @@ export const preferenceGroups: PreferenceGroup[] = [
   },
 ];
 
-export function TenantPreferencesDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function TenantPreferencesDialog({ open, onClose, onBack }: { open: boolean; onClose: () => void; onBack?: () => void }) {
+  useDialogScrollLock(open);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [selections, setSelections] = useState<TenantPreferences>(emptyTenantPreferences);
   const selectionsRef = useRef<TenantPreferences>(emptyTenantPreferences());
@@ -367,6 +369,7 @@ export function TenantPreferencesDialog({ open, onClose }: { open: boolean; onCl
       onClose={closeDialog}
       onClick={dismissFromBackdrop}
     >
+      {onBack ? <button className="tenant-preferences-dialog__back" type="button" aria-label="Back to Settings" onClick={onBack}><ArrowLeft aria-hidden="true" /></button> : null}
       <button
         className="tenant-preferences-dialog__close"
         type="button"

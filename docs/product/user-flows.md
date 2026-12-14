@@ -42,6 +42,15 @@ The signed-in app keeps the sidebar shell across app pages. Its collapsed state 
 - Landlord items: My listings and Dashboard (shown to landlords).
 - **Account.**
 
+### Profile and settings
+
+- `/profile` is the signed-in user's own profile. It shows account identity, live and other landlord properties, and preferences. Properties and Preferences switch within the same profile page.
+- `/profile/edit` updates the signed-in user's name, phone, bio, and profile photo. Clearing a phone number retains the existing confirmation/archive behavior.
+- `/profile/[profileId]` is a public landlord profile. From a listing's Listed by popup, tenants can open the landlord's full profile and see their name, photo, bio, preference cards with backend-provided match labels, live properties, and other visible non-draft properties.
+- Settings is a separate account dialog with Preferences, Theme, Support/Legal, and confirmed logout/account-deletion actions. Account deletion is never sent without a user confirmation.
+
+Tenant Home no longer renders placeholder listing content. The Map page's current preview was intentionally left in place for a later top-priority review.
+
 Landlord listing states are draft, active, rented, sold_out, unavailable, and archived. Only active, unsuspended listings are public. Listing management is available to the owner through draft creation, versioned edits, publish, status changes, archive, restore before purge, and force-delete of archived listings. Jobs archive eligible inactive listings and purge archived listings after 30 days; suspended listings are locked from owner lifecycle changes and skipped by jobs. When editing answers or numeric details, the client submits the full replacement map.
 
 Public detail and owner detail show the same position-ordered photo array. Owners can upload, delete, and reorder up to 10 photos; suspended and archived listings are locked for photo writes. Photos preserve their original aspect ratio, with fit-and-pad thumbnails.

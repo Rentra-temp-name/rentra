@@ -11,6 +11,7 @@ type AnimatedLinkButtonProps = {
   rel?: string;
   ariaLabel?: string;
   disabled?: boolean;
+  type?: "button" | "submit";
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
 };
 
@@ -25,6 +26,7 @@ export function AnimatedLinkButton({
   rel,
   ariaLabel,
   disabled = false,
+  type = "button",
   onClick,
 }: AnimatedLinkButtonProps) {
   const classes = ["tenant-button", `tenant-button--${variant}`, `tenant-button--${size}`, className]
@@ -36,11 +38,11 @@ export function AnimatedLinkButton({
     return (
       <button
         className={classes}
-        type="button"
+        type={type}
         disabled={disabled}
-        aria-disabled={disabled || !onClick ? "true" : undefined}
+        aria-disabled={disabled || (!onClick && type !== "submit") ? "true" : undefined}
         aria-label={ariaLabel}
-        onClick={disabled ? undefined : onClick ?? ((event) => event.preventDefault())}
+        onClick={disabled ? undefined : onClick ?? (type === "submit" ? undefined : (event) => event.preventDefault())}
       >
         {content}
       </button>

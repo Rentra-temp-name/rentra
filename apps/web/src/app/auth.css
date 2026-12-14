@@ -590,8 +590,47 @@
   gap: 50px;
 }
 
+.tenant-home.tenant-saved-page {
+  width: 100%;
+}
+
+.tenant-saved-page .tenant-saved-listings {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 372px));
+  justify-content: space-between;
+  column-gap: 30px;
+  row-gap: 50px;
+  margin: 100px 0 0;
+}
+
+.tenant-saved-page .tenant-saved-more {
+  margin: 50px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+@media (max-width: 1100px) {
+  .tenant-saved-page .tenant-saved-listings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 30px;
+  }
+}
+
+@media (max-width: 700px) {
+  .tenant-saved-page .tenant-saved-listings {
+    width: calc(100% - 32px);
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+    margin: 40px 16px;
+  }
+}
+
 .tenant-listing-card {
   position: relative;
+  container-type: inline-size;
   min-width: 0;
   overflow: hidden;
   width: min(372px, 100%);
@@ -648,8 +687,8 @@
 
 .tenant-bookmark {
   position: absolute;
-  top: 10px;
-  right: 11px;
+  top: calc(75cqw + 16px);
+  right: 17px;
   z-index: 2;
   width: 36px;
   height: 36px;

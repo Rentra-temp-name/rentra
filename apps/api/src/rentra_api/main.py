@@ -400,6 +400,7 @@ class ProfileUpdate(BaseModel):
     whatsapp: str | None = Field(default=None, max_length=16)
     active_role: Literal["tenant", "landlord"] | None = None
     avatar_url: str | None = Field(default=None, max_length=2048)
+    bio: str | None = Field(default=None, max_length=500)
     confirm: bool = False
 
     @field_validator("whatsapp")
@@ -485,7 +486,7 @@ def get_current_profile(
                     (uid,),
                 )
                 cur.execute(
-                    """SELECT id, display_name, whatsapp, active_role, avatar_url, deletion_requested_at, created_at
+                    """SELECT id, display_name, whatsapp, active_role, avatar_url, avatar_path, bio, deletion_requested_at, created_at
                        FROM app.profiles WHERE id = %s""",
                     (uid,),
                 )
@@ -501,21 +502,34 @@ def get_current_profile(
 
     if row is None:
         raise HTTPException(status_code=401, detail="Profile unavailable")
-    profile = dict(zip(("id", "display_name", "whatsapp", "active_role", "avatar_url", "deletion_requested_at", "created_at"), row))
+    profile = dict(zip(("id", "display_name", "whatsapp", "active_role", "avatar_url", "avatar_path", "bio", "deletion_requested_at", "created_at"), row))
     if profile["deletion_requested_at"] is not None:
         raise AccountDeletionRequested()
     return profile
 
 
 def profile_json(profile: dict[str, Any]) -> dict[str, Any]:
+    avatar_path = profile.get("avatar_path")
+    avatar_url = profile.get("avatar_url")
+    if avatar_path:
+        avatar_url = _profile_avatar_public_url(avatar_path)
     return {
         "id": str(profile["id"]),
         "display_name": profile["display_name"],
         "whatsapp": profile["whatsapp"],
         "active_role": profile["active_role"],
-        "avatar_url": profile["avatar_url"],
+        "avatar_url": avatar_url,
+        "bio": profile.get("bio"),
         "created_at": profile["created_at"].isoformat(),
     }
+
+
+PROFILE_AVATAR_BUCKET = "profile-avatars"
+
+
+def _profile_avatar_public_url(path: str) -> str:
+    base_url = get_settings().SUPABASE_URL.rstrip("/")
+    return f"{base_url}/storage/v1/object/public/{PROFILE_AVATAR_BUCKET}/{quote(path, safe='/')}"
 
 
 class ListingPointInput(BaseModel):
@@ -1031,7 +1045,7 @@ def update_me(
     profile: Annotated[dict[str, Any], Depends(get_current_profile)],
 ) -> dict[str, Any]:
     """Update only explicitly supplied allowlisted profile fields."""
-    fields = update.model_fields_set & {"display_name", "whatsapp", "active_role", "avatar_url"}
+    fields = update.model_fields_set & {"display_name", "whatsapp", "active_role", "avatar_url", "bio"}
     uid = str(profile["id"])
     clearing_whatsapp = "whatsapp" in update.model_fields_set and update.whatsapp is None
     if fields:
@@ -1056,7 +1070,7 @@ def update_me(
                     assignments = ", ".join(f"{field} = %s" for field in sorted(fields))
                     values = [getattr(update, field) for field in sorted(fields)]
                     cur.execute(
-                        f"UPDATE app.profiles SET {assignments} WHERE id = %s RETURNING id, display_name, whatsapp, active_role, avatar_url, deletion_requested_at, created_at",
+                        f"UPDATE app.profiles SET {assignments} WHERE id = %s RETURNING id, display_name, whatsapp, active_role, avatar_url, avatar_path, bio, deletion_requested_at, created_at",
                         (*values, uid),
                     )
                     row = cur.fetchone()
@@ -1087,8 +1101,47 @@ def update_me(
 
         if row is None:
             raise HTTPException(status_code=404, detail="Profile not found")
-        return profile_json(dict(zip(("id", "display_name", "whatsapp", "active_role", "avatar_url", "deletion_requested_at", "created_at"), row)))
+        return profile_json(dict(zip(("id", "display_name", "whatsapp", "active_role", "avatar_url", "avatar_path", "bio", "deletion_requested_at", "created_at"), row)))
     return profile_json(profile)
+
+
+@app.post("/me/avatar")
+def upload_my_avatar(
+    profile: Annotated[dict[str, Any], Depends(get_current_profile)],
+    file: UploadFile = File(...),
+) -> dict[str, Any]:
+    """Store an owner-managed profile photo and return its stable public URL."""
+    user_id = str(profile["id"])
+    try:
+        raw_data = _read_photo_upload(file)
+        image_data, _, _, _, content_type = _normalize_photo(raw_data)
+    finally:
+        file.file.close()
+
+    extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[content_type]
+    avatar_path = f"{user_id}/{uuid.uuid4()}.{extension}"
+    _storage_upload(avatar_path, image_data, content_type, PROFILE_AVATAR_BUCKET)
+    try:
+        with get_db_connection() as conn:
+            with conn.transaction():
+                conn.execute("SELECT set_config('app.user_id', %s, true)", (user_id,))
+                row = conn.execute(
+                    """UPDATE app.profiles SET avatar_path = %s WHERE id = %s
+                       RETURNING id, display_name, whatsapp, active_role, avatar_url,
+                                 avatar_path, bio, deletion_requested_at, created_at""",
+                    (avatar_path, user_id),
+                ).fetchone()
+    except psycopg.Error as exc:
+        _storage_delete(avatar_path, PROFILE_AVATAR_BUCKET)
+        raise HTTPException(status_code=503, detail={"code": "PROFILE_STORAGE_UNAVAILABLE", "message": "Profile photo could not be saved"}) from exc
+
+    if row is None:
+        _storage_delete(avatar_path, PROFILE_AVATAR_BUCKET)
+        raise HTTPException(status_code=404, detail="Profile not found")
+    previous_path = profile.get("avatar_path")
+    if previous_path and previous_path != avatar_path:
+        _storage_delete(previous_path, PROFILE_AVATAR_BUCKET)
+    return profile_json(dict(zip(("id", "display_name", "whatsapp", "active_role", "avatar_url", "avatar_path", "bio", "deletion_requested_at", "created_at"), row)))
 
 
 @app.delete("/me", response_model=None)
@@ -1129,18 +1182,76 @@ def delete_me(
 
 
 @app.get("/profiles/{profile_id}")
-def read_public_profile(profile_id: UUID) -> dict[str, Any]:
-    """Expose the explicitly public contact fields for visitor profile/listing views."""
+def read_public_profile(
+    profile_id: UUID,
+    authorization: Annotated[str | None, Header()] = None,
+) -> dict[str, Any]:
+    """Return public owner details and preference match indicators for tenant viewers."""
     with get_db_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT display_name, whatsapp, active_role, avatar_url FROM app.get_public_profile(%s)",
+                "SELECT profile_id, display_name, whatsapp, active_role, avatar_url, avatar_path, bio FROM app.get_public_profile(%s)",
                 (str(profile_id),),
             )
             row = cur.fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Profile not found")
-    return {"display_name": row[0], "whatsapp": row[1], "active_role": row[2], "avatar_url": row[3]}
+            if row is None:
+                raise HTTPException(status_code=404, detail="Profile not found")
+            cur.execute("SELECT app.get_public_profile_preferences(%s)", (str(profile_id),))
+            landlord_preferences_row = cur.fetchone()
+            cur.execute("SELECT active_count, other_count FROM app.get_public_profile_listing_counts(%s)", (str(profile_id),))
+            listing_counts = cur.fetchone()
+    preferences = landlord_preferences_row[0] if landlord_preferences_row and landlord_preferences_row[0] else {"selections": {}}
+    selection_data = preferences.get("selections", preferences) if isinstance(preferences, dict) else {}
+    match_status: dict[str, str] = {}
+    if authorization:
+        viewer = get_current_profile(authorization=authorization, request=None)
+        if viewer.get("active_role") == "tenant":
+            tenant_preferences = read_tenant_preferences(viewer).selections.model_dump(mode="json")
+            for key, landlord_values in selection_data.items():
+                tenant_values = tenant_preferences.get(key, [])
+                if isinstance(landlord_values, list) and landlord_values and tenant_values:
+                    match_status[key] = "Match" if set(landlord_values).intersection(tenant_values) else "Conflict"
+    avatar_url = _profile_avatar_public_url(row[5]) if row[5] else row[4]
+    return {
+        "profile_id": str(row[0]),
+        "display_name": row[1],
+        "whatsapp": row[2],
+        "active_role": row[3],
+        "avatar_url": avatar_url,
+        "bio": row[6],
+        "preferences": {"selections": selection_data},
+        "preference_match_status": match_status,
+        "active_listings_count": int(listing_counts[0]) if listing_counts else 0,
+        "other_listings_count": int(listing_counts[1]) if listing_counts else 0,
+    }
+
+
+@app.get("/profiles/{profile_id}/listings")
+def read_public_profile_listings(profile_id: UUID) -> dict[str, Any]:
+    """Return only non-draft, non-suspended properties for a public landlord profile."""
+    owner_id = str(profile_id)
+    try:
+        with get_db_connection() as conn:
+            visible_profile = conn.execute(
+                "SELECT 1 FROM app.get_public_profile(%s)", (owner_id,)
+            ).fetchone()
+            if visible_profile is None:
+                raise HTTPException(status_code=404, detail="Profile not found")
+            conn.execute("SELECT set_config('app.user_id', %s, true)", (owner_id,))
+            listing_ids = conn.execute(
+                """SELECT id FROM app.listings
+                   WHERE owner_id = %s
+                     AND status IN ('active', 'rented', 'sold_out', 'unavailable', 'archived')
+                     AND suspended_at IS NULL
+                   ORDER BY created_at DESC, id""",
+                (owner_id,),
+            ).fetchall()
+            listings = [_owned_listing_json(conn, owner_id, str(row[0])) for row in listing_ids]
+    except HTTPException:
+        raise
+    except psycopg.Error as exc:
+        raise HTTPException(status_code=503, detail={"code": "listing_storage_unavailable", "message": "Listings unavailable"}) from exc
+    return {"listings": listings}
 
 
 @app.get("/registry")
@@ -1422,7 +1533,8 @@ PUBLIC_LISTING_DETAIL_SELECT = """SELECT listing.id, listing.title, listing.rent
        extensions.st_x(listing.point::extensions.geometry),
        public_profile.display_name, public_profile.whatsapp,
        public_profile.active_role, public_profile.avatar_url, listing.created_at,
-       listing.extras_text, listing.description, listing.location_label
+       listing.extras_text, listing.description, listing.location_label,
+       listing.owner_id, public_profile.avatar_path
 FROM app.listings AS listing
 CROSS JOIN LATERAL app.get_public_profile(listing.owner_id) AS public_profile
 WHERE listing.status = 'active' AND listing.suspended_at IS NULL"""
@@ -1658,18 +1770,18 @@ def _auth_delete_user(user_id: str) -> str:
         return "network"
 
 
-def _storage_object_url(path: str) -> str:
+def _storage_object_url(path: str, bucket: str = PHOTO_BUCKET) -> str:
     settings = get_settings()
     return (
         f"{settings.SUPABASE_URL.rstrip('/')}/storage/v1/object/"
-        f"{PHOTO_BUCKET}/{quote(path, safe='')}"
+        f"{bucket}/{quote(path, safe='/')}"
     )
 
 
-def _storage_upload(path: str, data: bytes, content_type: str) -> None:
+def _storage_upload(path: str, data: bytes, content_type: str, bucket: str = PHOTO_BUCKET) -> None:
     try:
         response = httpx.post(
-            _storage_object_url(path), headers=_storage_headers(content_type), content=data, timeout=30
+            _storage_object_url(path, bucket), headers=_storage_headers(content_type), content=data, timeout=30
         )
         if not response.is_success:
             upstream_error = "unknown"
@@ -1692,9 +1804,9 @@ def _storage_upload(path: str, data: bytes, content_type: str) -> None:
         raise _photo_error(503, "PHOTO_STORAGE_UNAVAILABLE", "Photo storage unavailable") from None
 
 
-def _storage_delete(path: str) -> bool:
+def _storage_delete(path: str, bucket: str = PHOTO_BUCKET) -> bool:
     try:
-        response = httpx.delete(_storage_object_url(path), headers=_storage_headers(), timeout=15)
+        response = httpx.delete(_storage_object_url(path, bucket), headers=_storage_headers(), timeout=15)
         if response.is_success or response.status_code == 404:
             return True
     except Exception:
@@ -3140,6 +3252,9 @@ def read_public_listing(listing_ref: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail={"code": "listing_not_found", "message": "Listing not found"})
     listing = _listing_result(row)
     listing["location_label"] = row[12] or _listing_locality(float(row[3]), float(row[4]))
+    listing["owner_profile_id"] = str(row[13])
+    if row[14]:
+        listing["avatar_url"] = _profile_avatar_public_url(row[14])
     listing["photos"] = photos
     listing["numeric"] = {field: str(value) for field, value in numeric}
     listing["floor_positions"] = [floor[0] for floor in floor_positions]

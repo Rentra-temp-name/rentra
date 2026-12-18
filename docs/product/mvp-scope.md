@@ -1,6 +1,6 @@
 # Rentra MVP Scope
 
-Status: draft, pending review
+Status: draft, pending product review; implementation status is tracked separately in `next-work-session.md`.
 Owner: Kritagya
 Source: product doc (Rental App: Short Analysis) and decisions confirmed during planning
 
@@ -12,7 +12,7 @@ Rentra is a rental marketplace for Nepal, connecting tenants with landlords and 
 - Create drafts, edit, publish, change status, archive, restore, and delete owned listings
 - Publishing requires the required listing fields, required answers (including amenities), and a phone number on the profile. No verification step is used.
 - Only active, unsuspended listings are public.
-- Seller dashboard with an overview of listing performance (views, inquiries)
+- Landlord dashboard with listing sections; Weekly Insights is planned and is not implemented yet.
 
 **Discovery (tenant side)**
 - Home feed of new and recommended listings
@@ -22,7 +22,7 @@ Rentra is a rental marketplace for Nepal, connecting tenants with landlords and 
 
 **Map**
 - Map search on a separate `/map` page, not part of the home feed
-- The map provider is chosen later. The route is a placeholder for now.
+- Current implementation uses Leaflet/OpenStreetMap and real public active listings. A property detail popup, search/filter refinements, and loading-state polish remain on the next-session checklist.
 
 **Favorites**
 - Users can save listings for later

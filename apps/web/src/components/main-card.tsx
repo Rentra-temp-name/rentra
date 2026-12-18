@@ -34,7 +34,7 @@ function formatRent(value?: string) {
   if (!value) return null;
   const amount = Number(value);
   return Number.isFinite(amount)
-    ? `Rs. ${new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(amount)}/month`
+    ? `Rs. ${amount === 0 ? "000" : new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(amount)}/month`
     : `Rs. ${value}/month`;
 }
 

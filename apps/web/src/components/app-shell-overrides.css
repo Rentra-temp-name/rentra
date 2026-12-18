@@ -405,3 +405,36 @@
     margin-top: 72px;
   }
 }
+
+.landlord-home-listing-section { min-width:0; }
+.landlord-home-listing-rail {
+  box-sizing:border-box;
+  display:flex;
+  width:100%;
+  flex-wrap:nowrap;
+  gap:28px;
+  overflow-x:auto;
+  overflow-y:hidden;
+  padding:2px 2px 14px;
+  scroll-padding-inline:2px;
+  scroll-snap-type:x proximity;
+  scrollbar-color:#c8c8c6 transparent;
+  scrollbar-width:thin;
+  overscroll-behavior-inline:contain;
+}
+.landlord-home-listing-rail>.tenant-listing-card {
+  width:min(372px,82vw);
+  min-width:min(372px,82vw);
+  flex:0 0 min(372px,82vw);
+  scroll-snap-align:start;
+}
+.landlord-home-listing-rail::-webkit-scrollbar { height:7px; }
+.landlord-home-listing-rail::-webkit-scrollbar-track { background:transparent; }
+.landlord-home-listing-rail::-webkit-scrollbar-thumb { border-radius:99px; background:#c8c8c6; }
+.landlord-home-listing-section .tenant-section-heading .tenant-section-link { display:inline-flex; align-items:center; gap:8px; color:var(--color-primary,#2066d6); font-family:var(--font-ui,"IBM Plex Sans",sans-serif); font-size:14px; font-weight:500; text-decoration:none; }
+.landlord-home-listing-section .tenant-section-heading .tenant-section-link:hover { opacity:.78; }
+
+@media(max-width:560px) {
+  .landlord-home-listing-rail { gap:16px; }
+  .landlord-home-listing-rail>.tenant-listing-card { width:min(340px,82vw); min-width:min(340px,82vw); flex-basis:min(340px,82vw); }
+}

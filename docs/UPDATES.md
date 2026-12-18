@@ -289,3 +289,43 @@ Append new entries at the bottom only; never edit or delete older entries. The b
 - Completed profile wiring: own profile and edit form, bio and uploaded avatar storage, Settings actions, public landlord profile data/preferences/match labels, and landlord property cards. Applied `20261211100000_profile_bio_and_avatar.sql` to the connected Supabase project and added the public landlord listing route. The profile edit submit button and public profile section switch were fixed after review.
 - The user still needs to manually review the profile flows in the app. No npm command, dev server, or tests were run for the handoff.
 - Still pending: For You ranking, landlord enlistment design tweaks/cleanup after the user's audit, and notifications. Next session starts with the Map page as the top priority, then enlistment cleanup, tenant cleanup, and the remaining V1 pass. See [next work session](next-work-session.md).
+## 2026-12-15: Leaflet map and real listing pins
+
+- Replaced the tenant Map page's Google Maps / placeholder preview with Leaflet and OpenStreetMap tiles. It loads every page of public active listings, displays pins and shared `MainCard` results, fits the map around visible search results, filters by title/area/rent, and hydrates full listing detail when a pin is selected.
+- Signed-in users can save and unsave listings from the Map sidebar using the existing API and optimistic UI state.
+- Replaced the landlord enlistment Google Maps location picker with Leaflet/OpenStreetMap. Search is an explicit Nominatim request; reverse geocoding occurs when a landlord places a pin. New location labels are saved with exact coordinates.
+- Removed Google Maps JavaScript/geocoding settings and backend geocoding calls. Existing listing detail maps and locality labels remain; when a historical listing lacks a saved locality label, its exact coordinates are shown instead.
+- Nominatim's public service is currently used with a per-picker 1.1-second request spacing for low-volume use. Shared application-wide throttling/cache or a hosted geocoder is needed before scaling address lookups. No dev server or tests were run; awaiting the user's manual review.
+- Map sidebar cards now hydrate full listing details in the background with four concurrent requests, so photos load without the user opening a pin. A shimmer replaces the generic fallback while a card is loading.
+
+## 2026-12-15: For You ordering
+
+- Made the Home ordering explicit: show backend `perfect` results first, then backend score-ranked results, preserving order and deduplicating before the six-card limit. The no-requirements explore feed remains the fallback from the same API.
+- No Best Match or Match badges are added; the UI only orders the shared cards. Backend scoring and ordering remain authoritative.
+- Fixed an empty/short For You row: append other active listings from the public feed after all available match/explore results until the six-card preview is full. If `/matches` fails, the public feed can still populate the row.
+- Map remains in progress pending later visual polish; the user flagged the current sidebar skeletons for refinement.
+
+## 2026-12-18: For You preference ranking
+- `/matches` now ranks eligible active listings using the tenant's Must/Nice requirements and numeric criteria without applying the saved geographic search circle. Distance is omitted from tie-breaking while location matching is paused.
+- Home preserves backend ordering and no longer fills For You from the public feed when the ranking request fails. When ranking succeeds but returns fewer than six cards, remaining feed cards can still fill the preview.
+- Updated the matching handoff, data model, user flow, and setup checklist to describe the temporary location-free matching behavior. No database migration was needed; no tests or dev server were run.
+
+## 2026-12-18: landlord enlistment pages 1–3 approved
+- Marked the cover/intro, property-type selection, and listing-title pages complete in the enlistment checklist after the user's review.
+- The intro is not counted among the nine steps and uses a centered Start action without progress dots or persistent footer actions. Property type has three centered choices with a blue selected stroke and no tick. The title page shares the other steps' title position and uses a compact, left-aligned field.
+- Remaining audit items are location, details, amenities, preferences, photos, rent, review/publish, plus investigating the unexpected step reset and publishing delay. Preference/amenity card redesign stays pending the user's design direction. No app launch or tests were performed.
+
+## 2026-12-18: landlord location suggestions
+- Replaced the enlistment location search's submit-only Nominatim lookup with debounced Photon autocomplete suggestions restricted to Nepal. Tapping a suggestion moves the existing Leaflet pin/map and sets the location label. Pressing Enter cannot select a result or place a pin; manual map clicks still fine-tune the exact point and use Nominatim reverse lookup.
+- Kept the existing map and search-field design. Throttled Photon suggestions to at most one request per second for low-volume use. Updated the architecture, enlistment, user-flow, and backend notes to document the provider split and scale limitation. No app launch or tests were run.
+
+## 2026-12-18: landlord home listings and enlistment performance note
+- Landlord home listing sections now show up to 10 property cards in a horizontal, horizontally scrollable rail. Sections with more than 10 items show a See all link to `/landlord/listings`.
+- The user confirmed the enlistment redesign is complete and reported that listing a property takes around 1–2 minutes. This is a high-priority follow-up: measure total user-perceived time and isolate photo upload, API, database, and sequential-work delays before optimizing.
+
+## 2026-12-18: enlistment review editing and next-session handoff
+- Added a footer Edit mode to the final enlistment review page. Inline section edit controls are hidden until Edit is tapped; Done returns to the clean tenant-facing preview. Editors cover photos, title, property facts, rent, description, amenities, preferences, and location.
+- The details editor reuses the enlistment page's room, measurement, and floor cards. Property-type choices use matching icons. Amenity option dialogs stay open above the editor during multi-select; selected preference cards keep the brand-blue stroke. Removed the unnecessary extra-amenities text box and contact-number edit control from review.
+- Added overflow clearance for the review page and adjusted section/edit control alignment. Fixed the landlord Home stylesheet import by placing the rail rules in the already loaded app-shell stylesheet.
+- Recorded the user's 15-item tomorrow checklist in `docs/next-work-session.md`. It covers Map popup/search/filter work, landlord listing and Home rails, skeletons, New Listings order, Saved filters, notifications, tenant/landlord polish, Weekly Insights, Settings, and landlord Matches.
+- No app server or tests were run; the user reviews the app locally.

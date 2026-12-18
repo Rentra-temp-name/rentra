@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LoaderCircle } from "lucide-react";
+import { ArrowRight, LoaderCircle } from "lucide-react";
+import Link from "next/link";
 import { MainCard, type MainCardListing } from "@/components/main-card";
 import { getMyListings, type OwnerListing } from "@/lib/api";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -16,7 +17,7 @@ function cardListing(listing: OwnerListing): MainCardListing {
     size_value: listing.numeric.size_value,
     numeric: listing.numeric,
     rent_amount: listing.rent_amount,
-    point: { latitude: listing.point.lat, longitude: listing.point.lng },
+    ...(listing.point ? { point: { latitude: listing.point.lat, longitude: listing.point.lng } } : {}),
     photos: listing.photos,
     created_at: listing.created_at,
     status: listing.status,
@@ -75,11 +76,11 @@ export function LandlordHome({ firstName }: { firstName: string }) {
 
 function LandlordListingSection({ title, listings, emptyText }: { title: string; listings: MainCardListing[]; emptyText: string }) {
   return (
-    <section className="tenant-listing-section" aria-label={title}>
-      <div className="tenant-section-heading"><h2>{title}</h2></div>
+    <section className="tenant-listing-section landlord-home-listing-section" aria-label={title}>
+      <div className="tenant-section-heading"><h2>{title}</h2>{listings.length > 10 ? <Link className="tenant-section-link" href="/landlord/listings">See all<ArrowRight size={16} aria-hidden="true" /></Link> : null}</div>
       {listings.length ? (
-        <div className="tenant-listing-grid">
-          {listings.map((listing) => <MainCard key={listing.id} listing={listing} saved={false} saving={false} showBookmark={false} hrefOverride={listing.status === "draft" ? "/landlord/listings" : undefined} onToggleSaved={() => undefined} />)}
+        <div className="tenant-listing-grid landlord-home-listing-rail" aria-label={`${title}, first 10 properties`}>
+          {listings.slice(0, 10).map((listing) => <MainCard key={listing.id} listing={listing} saved={false} saving={false} showBookmark={false} hrefOverride={listing.status === "draft" ? "/landlord/listings" : undefined} onToggleSaved={() => undefined} />)}
         </div>
       ) : <p className="landlord-listing-empty">{emptyText}</p>}
     </section>

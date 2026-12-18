@@ -1,6 +1,6 @@
 # Listing Detail Field and Icon Review
 
-Status: approved icon and presentation plan. The user applied the listing-detail database/API migration in Supabase on 2026-11-19. The separate profile migration is still required: a read-only check found `app.profiles.avatar_url` missing from the configured Supabase database. The direct review page is `/icon-review`; it is intentionally omitted from sidebar navigation.
+Status: approved icon and presentation plan. Listing-detail fields and the profile avatar/bio schema are wired to the configured Supabase project and API. The direct review page is `/icon-review`; it is intentionally omitted from sidebar navigation.
 
 ## Local icon assets
 
@@ -136,4 +136,4 @@ When `answers.private_rooftop_terrace` is `yes`, rooftop configuration is requir
 
 Changing availability fields also changes matching: old selected source-specific water, hot-water, and backup-power requirements are converted to a Yes requirement, with `must` taking priority if both importance rows existed. Requirements for retired fields/options are archived and removed from active matching. Backup power is now Yes/No, per the latest product decision. No tenant requirement is created for floor positions or Extras. `tenant_type` remains under Preferences only as display grouping; its key and exclusive `all_allowed` behavior remain intact.
 
-The migration file is not the same as applying it to a live database. Apply it through the normal Supabase migration process before production landlord writes. The landlord form route remains a placeholder, and the tenant detail tile rendering still needs to bind these response fields to the approved Figma layout.
+The listing form and tenant detail rendering are connected to the approved field plan. The final enlistment review reuses a dedicated copy of the tenant-facing listing detail UI, with an Edit mode for draft fields. Continue to treat this document as the field/icon reference; do not use its original implementation TODO as current status.

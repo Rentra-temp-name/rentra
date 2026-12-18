@@ -79,7 +79,7 @@ export type OwnerListing = {
   id: string;
   title: string;
   rent_amount: string;
-  point: { lat: number; lng: number };
+  point: { lat: number; lng: number } | null;
   location_label?: string | null;
   status: "draft" | "active" | "rented" | "sold_out" | "unavailable" | "archived";
   version: number;
@@ -287,7 +287,7 @@ export async function getMyListing(accessToken: string, id: string): Promise<Own
 
 export async function createMyListing(
   accessToken: string,
-  listing: { title: string; rent_amount: string; point: { lat: number; lng: number }; description?: string; location_label?: string },
+  listing: { title?: string; rent_amount?: string; point?: { lat: number; lng: number }; description?: string; location_label?: string },
 ): Promise<OwnerListing> {
   const response = await fetch(apiUrl("/listings"), {
     method: "POST",
@@ -342,6 +342,17 @@ export async function deleteMyListingPhoto(accessToken: string, id: string, phot
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+}
+
+export async function reorderMyListingPhotos(accessToken: string, id: string, photoIds: string[]): Promise<ListingPhoto[]> {
+  const response = await fetch(apiUrl(`/listings/${encodeURIComponent(id)}/photos/reorder`), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ photo_ids: photoIds }),
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(await parseApiError(response), response.status);
+  return ((await response.json()) as { photos: ListingPhoto[] }).photos;
 }
 
 export function displayNameFromMetadata(metadata: Record<string, unknown> | null | undefined, email?: string | null): string | undefined {

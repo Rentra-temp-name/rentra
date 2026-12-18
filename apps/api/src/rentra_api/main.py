@@ -8,7 +8,6 @@ import logging
 import math
 import threading
 import time
-from functools import lru_cache
 from datetime import datetime, timezone
 from io import BytesIO
 from typing import Annotated, Any, AsyncGenerator, Literal
@@ -92,6 +91,77 @@ MATCHES_SQL = """WITH checks AS (
         CASE WHEN page.explore_flag THEN page.shuffle_key END, page.score DESC,
         CASE WHEN page.must_total>0 THEN page.nice_total-page.nice_miss ELSE 0 END DESC,
         page.rent_amount,page.distance_m,page.created_at DESC,page.id"""
+
+# For You currently ranks by the tenant's saved requirements across public
+# listings. Geographic filtering and distance tie-breaking are paused.
+MATCHES_PREFERENCE_SQL = """WITH candidates AS MATERIALIZED (
+      SELECT listing.id, listing.owner_id, listing.title, listing.rent_amount,
+             listing.created_at,
+             extensions.st_y(listing.point::extensions.geometry)::float8 AS lat,
+             extensions.st_x(listing.point::extensions.geometry)::float8 AS lng
+      FROM app.listings AS listing
+      WHERE listing.status='active' AND listing.suspended_at IS NULL
+        AND listing.owner_id <> %s
+    ), totals AS (
+      SELECT count(*) FILTER (WHERE importance='must')::bigint AS must_total,
+             count(*) FILTER (WHERE importance='nice')::bigint AS nice_total
+      FROM (
+        SELECT importance FROM app.requirements WHERE user_id=%s
+        UNION ALL
+        SELECT importance FROM app.requirement_numeric WHERE user_id=%s
+      ) AS requirements
+    ), evaluated AS (
+      SELECT candidate.*,
+             totals.must_total, totals.nice_total,
+             coalesce(misses.misses,'[]'::jsonb) AS misses,
+             (SELECT count(*)::bigint FROM jsonb_array_elements(coalesce(misses.misses,'[]'::jsonb)) AS item
+              WHERE item->>'importance'='must') AS must_miss,
+             (SELECT count(*)::bigint FROM jsonb_array_elements(coalesce(misses.misses,'[]'::jsonb)) AS item
+              WHERE item->>'importance'='nice') AS nice_miss
+      FROM candidates AS candidate
+      CROSS JOIN totals
+      LEFT JOIN LATERAL app.match_misses(%s, ARRAY[candidate.id]) AS misses ON true
+    ), scored AS (
+      SELECT evaluated.*,
+             CASE WHEN must_total>0 THEN (must_total-must_miss)::numeric/must_total
+                  WHEN nice_total>0 THEN (nice_total-nice_miss)::numeric/nice_total
+                  ELSE 1::numeric END AS score,
+             ((must_total>0 AND must_miss=0)
+               OR (must_total=0 AND nice_total>0 AND nice_miss=0)) AS perfect_flag,
+             (must_total=0 AND nice_total=0) AS explore_flag,
+             current_date::text AS shuffle_day,
+             md5(id::text||current_date::text) AS shuffle_key
+      FROM evaluated
+    ), ordered AS (
+      SELECT *,
+             row_number() OVER (PARTITION BY perfect_flag ORDER BY score DESC,
+               CASE WHEN must_total>0 THEN nice_total-nice_miss ELSE 0 END DESC,
+               rent_amount,created_at DESC,id) AS ranked_row,
+             row_number() OVER (PARTITION BY explore_flag ORDER BY shuffle_key,id) AS explore_page_row
+      FROM scored
+      WHERE (%s::date IS NULL OR
+             (explore_flag AND shuffle_day=%s AND (shuffle_key,id)>(%s,%s::uuid))
+             OR NOT explore_flag)
+    ), final_page AS (
+      SELECT * FROM ordered
+      WHERE (NOT explore_flag OR explore_page_row<=%s)
+        AND (explore_flag OR perfect_flag OR ranked_row<=100)
+    )
+    SELECT page.id,page.title,page.rent_amount,page.lat,page.lng,profile.whatsapp,
+           page.created_at,page.misses,page.perfect_flag,page.explore_flag,
+           page.must_total,page.nice_total,
+           (SELECT coalesce(jsonb_agg(jsonb_build_object('id',photo.id,'position',photo.position,
+               'width',photo.width,'height',photo.height,'storage_path',photo.storage_path,
+               'thumb_path',photo.thumb_path) ORDER BY photo.position),'[]'::jsonb)
+            FROM app.listing_photos AS photo WHERE photo.listing_id=page.id),
+           page.shuffle_day,page.shuffle_key
+    FROM final_page AS page
+    CROSS JOIN LATERAL app.get_public_profile(page.owner_id) AS profile
+    ORDER BY CASE WHEN page.explore_flag THEN 2 ELSE 1 END,
+             CASE WHEN page.explore_flag THEN page.shuffle_key END,
+             page.score DESC,
+             CASE WHEN page.must_total>0 THEN page.nice_total-page.nice_miss ELSE 0 END DESC,
+             page.rent_amount,page.created_at DESC,page.id"""
 
 
 class InProcessReadLimiter:
@@ -548,9 +618,9 @@ class ListingPointInput(BaseModel):
 class ListingCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    title: str = Field(min_length=1, max_length=500)
-    rent_amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
-    point: ListingPointInput
+    title: str = Field(default="Unfinished property", min_length=1, max_length=500)
+    rent_amount: Decimal = Field(default=Decimal("0"), ge=0, max_digits=12, decimal_places=2)
+    point: ListingPointInput | None = None
     description: str | None = Field(default=None, max_length=3000)
     location_label: str | None = Field(default=None, max_length=180)
 
@@ -606,7 +676,7 @@ class ListingPatch(BaseModel):
 
     version: int = Field(ge=1)
     title: str | None = Field(default=None, min_length=1, max_length=500)
-    rent_amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
+    rent_amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     point: ListingPointInput | None = None
     answers: dict[str, list[str] | str] | None = None
     numeric: dict[str, float] | None = None
@@ -1446,41 +1516,9 @@ def _listing_result(row: tuple[Any, ...]) -> dict[str, Any]:
     return result
 
 
-@lru_cache(maxsize=512)
 def _listing_locality(latitude: float, longitude: float) -> str | None:
-    """Resolve a public listing pin to a compact locality label; cache successful lookups per API process."""
-    api_key = get_settings().google_maps_key
-    if not api_key:
-        return None
-    try:
-        response = httpx.get(
-            "https://maps.googleapis.com/maps/api/geocode/json",
-            params={"latlng": f"{latitude},{longitude}", "key": api_key, "language": "en"},
-            timeout=3.0,
-        )
-        response.raise_for_status()
-        payload = response.json()
-        if payload.get("status") != "OK":
-            return None
-        components = payload.get("results", [{}])[0].get("address_components", [])
-        by_type = {
-            kind: component.get("long_name")
-            for component in components
-            for kind in component.get("types", [])
-        }
-        locality = (
-            by_type.get("sublocality_level_1")
-            or by_type.get("neighborhood")
-            or by_type.get("locality")
-            or by_type.get("administrative_area_level_3")
-        )
-        district = by_type.get("administrative_area_level_2") or by_type.get("locality")
-        if locality and district and locality.casefold() != district.casefold():
-            return f"{locality}, {district}"
-        return locality or district
-    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
-        logger.warning("Listing locality lookup failed")
-        return None
+    """Keep exact points; locality names are collected when landlords place pins."""
+    return None
 
 
 def _encode_listing_cursor(rent_amount: str, listing_id: Any) -> str:
@@ -1882,10 +1920,11 @@ def _owned_listing_json(conn: psycopg.Connection, owner_id: str, listing_id: str
     answer_map: dict[str, list[str]] = {}
     for attribute_key, option_key in answers:
         answer_map.setdefault(attribute_key, []).append(option_key)
+    point = {"lat": float(row[3]), "lng": float(row[4])} if row[3] is not None and row[4] is not None else None
     return {
         "id": str(row[0]), "title": row[1], "rent_amount": str(row[2]),
-        "point": {"lat": float(row[3]), "lng": float(row[4])},
-        "location_label": row[14] or _listing_locality(float(row[3]), float(row[4])),
+        "point": point,
+        "location_label": row[14] or (_listing_locality(float(row[3]), float(row[4])) if point else None),
         "status": row[5], "version": row[6],
         "created_at": row[7].isoformat(), "updated_at": row[8].isoformat(),
         "archived_from_status": row[9],
@@ -1984,15 +2023,22 @@ def create_listing(
                     status_code=409,
                     detail={"code": "DRAFT_LIMIT", "message": "Maximum number of drafts reached"},
                 )
-            listing_id = conn.execute(
-                """INSERT INTO app.listings (owner_id, title, rent_amount, point, description, location_label)
-                   VALUES (%s, %s, %s,
-                     extensions.st_setsrid(extensions.st_makepoint(%s, %s), 4326)::extensions.geography,
-                     %s, %s)
-                   RETURNING id""",
-                (owner_id, body.title, body.rent_amount,
-                 body.point.lng, body.point.lat, body.description, body.location_label),
-            ).fetchone()[0]
+            if body.point is None:
+                listing_id = conn.execute(
+                    """INSERT INTO app.listings (owner_id, title, rent_amount, point, description, location_label)
+                       VALUES (%s, %s, %s, NULL, %s, %s) RETURNING id""",
+                    (owner_id, body.title, body.rent_amount, body.description, body.location_label),
+                ).fetchone()[0]
+            else:
+                listing_id = conn.execute(
+                    """INSERT INTO app.listings (owner_id, title, rent_amount, point, description, location_label)
+                       VALUES (%s, %s, %s,
+                         extensions.st_setsrid(extensions.st_makepoint(%s, %s), 4326)::extensions.geography,
+                         %s, %s)
+                       RETURNING id""",
+                    (owner_id, body.title, body.rent_amount,
+                     body.point.lng, body.point.lat, body.description, body.location_label),
+                ).fetchone()[0]
             return _owned_listing_json(conn, owner_id, str(listing_id))
     except HTTPException:
         raise
@@ -2318,10 +2364,12 @@ def patch_listing(
                         )
                     conn.execute("DELETE FROM app.listing_rooftop_access WHERE listing_id = %s", (listing_id,))
                 elif "rooftop_access" in explicitly_set and body.rooftop_access is None:
-                    raise HTTPException(
-                        status_code=422,
-                        detail={"code": "ROOFTOP_ACCESS_REQUIRED", "message": "Choose open or restricted rooftop access"},
-                    )
+                    if current[0] != "draft":
+                        raise HTTPException(
+                            status_code=422,
+                            detail={"code": "ROOFTOP_ACCESS_REQUIRED", "message": "Choose open or restricted rooftop access"},
+                        )
+                    conn.execute("DELETE FROM app.listing_rooftop_access WHERE listing_id = %s", (listing_id,))
                 elif body.rooftop_access is not None:
                     conn.execute(
                         """INSERT INTO app.listing_rooftop_access (listing_id, access_mode, conditions)
@@ -2335,7 +2383,7 @@ def patch_listing(
                         "SELECT 1 FROM app.listing_rooftop_access WHERE listing_id = %s",
                         (listing_id,),
                     ).fetchone()
-                    if rooftop_enabled and has_rooftop_config is None:
+                    if rooftop_enabled and has_rooftop_config is None and current[0] != "draft":
                         raise HTTPException(
                             status_code=422,
                             detail={"code": "ROOFTOP_ACCESS_REQUIRED", "message": "Choose open or restricted rooftop access"},
@@ -3166,26 +3214,13 @@ def read_matches(
             cursor_id = str(UUID(cursor_id))
         except (ValueError, TypeError, json.JSONDecodeError):
             raise HTTPException(status_code=422, detail={"code": "invalid_cursor", "message": "Invalid cursor"})
-    sql = MATCHES_SQL
     try:
         with get_db_connection() as conn:
             conn.execute("SELECT set_config('app.user_id', %s, true)", (uid,))
-            location = conn.execute(
-                """SELECT extensions.st_x(search_point::extensions.geometry),
-                          extensions.st_y(search_point::extensions.geometry), search_radius_km
-                   FROM app.tenant_locations WHERE user_id=%s""",
-                (uid,),
-            ).fetchone()
-            if location is None:
-                lng = lat = radius_meters = None
-            else:
-                lng, lat, radius_km = location
-                lng, lat = float(lng), float(lat)
-                radius_meters = float(radius_km) * 1000.0
             rows = conn.execute(
-                sql,
-                (uid, lng, lat, radius_meters, cursor_day, cursor_day,
-                 cursor_hash, cursor_id, page_size + 1, uid),
+                MATCHES_PREFERENCE_SQL,
+                (uid, uid, uid, uid, cursor_day, cursor_day,
+                 cursor_hash, cursor_id, page_size + 1),
             ).fetchall()
     except psycopg.Error as exc:
         exception_name = re.sub(r"[^a-z0-9_]", "_", type(exc).__name__.lower())

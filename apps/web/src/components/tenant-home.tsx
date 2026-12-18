@@ -53,6 +53,18 @@ function uniqueListings(listings: Listing[]) {
   return [...new Map(listings.map((listing) => [listing.id, listing])).values()];
 }
 
+function forYouListings(matches: MatchesResponse, fallbackListings: Listing[] = []) {
+  // Keep the API's match ranking intact, then fill remaining slots with other live
+  // listings so For You doesn't disappear when the tenant has few eligible matches.
+  // Match/Best Match labels are intentionally not rendered.
+  return uniqueListings([
+    ...(matches.perfect ?? []),
+    ...(matches.ranked ?? []).map((item) => item.listing),
+    ...(matches.explore_listings ?? []),
+    ...fallbackListings,
+  ]).slice(0, 6);
+}
+
 export function TenantHome({ firstName }: { firstName: string }) {
   const [forYou, setForYou] = useState<Listing[]>([]);
   const [newListings, setNewListings] = useState<Listing[]>([]);
@@ -78,25 +90,31 @@ export function TenantHome({ firstName }: { firstName: string }) {
         const supabase = createSupabaseBrowserClient();
         const { data: { session }, error: sessionError } = await supabase.auth.getSession();
         if (sessionError || !session?.access_token) throw new Error("Your session expired. Sign in again.");
+        const cardDetailsCache = new Map<string, Promise<Listing>>();
+        const hydrateCard = (listing: Listing) => {
+          const existing = cardDetailsCache.get(listing.id);
+          if (existing) return existing;
+          const request = getCardDetails(listing, session.access_token);
+          cardDetailsCache.set(listing.id, request);
+          return request;
+        };
         const [matchesResult, feedResult, savedResult] = await Promise.allSettled([
           getJson<MatchesResponse>("/matches?page_size=6", session.access_token),
           getJson<FeedResponse>("/listings?page_size=6", session.access_token),
           getJson<SavedResponse>("/me/saved?page_size=6", session.access_token),
         ]);
         if (!active) return;
-        if (matchesResult.status === "fulfilled") {
-          const matches = matchesResult.value;
-          const matchedListings = uniqueListings([
-            ...(matches.perfect ?? []),
-            ...(matches.ranked ?? []).map((item) => item.listing),
-            ...(matches.explore_listings ?? []),
-          ]).slice(0, 6);
-          setForYou(matchedListings);
-          const details = await Promise.all(matchedListings.map((listing) => getCardDetails(listing, session.access_token)));
-          if (active) {
-            setForYou(details);
-            setSavedIds((current) => mergeSavedIds(current, details));
-          }
+        const matches = matchesResult.status === "fulfilled" ? matchesResult.value : {};
+        // Keep unrated public-feed cards from taking over For You if ranking fails.
+        const generalListings = matchesResult.status === "fulfilled" && feedResult.status === "fulfilled"
+          ? feedResult.value.listings ?? []
+          : [];
+        const matchedListings = forYouListings(matches, generalListings);
+        setForYou(matchedListings);
+        const details = await Promise.all(matchedListings.map(hydrateCard));
+        if (active) {
+          setForYou(details);
+          setSavedIds((current) => mergeSavedIds(current, details));
         }
         if (feedResult.status === "fulfilled") setNewListings(feedResult.value.listings ?? []);
         if (savedResult.status === "fulfilled") {
@@ -108,7 +126,7 @@ export function TenantHome({ firstName }: { firstName: string }) {
         if (failures.length === 3) throw new Error((failures[0] as PromiseRejectedResult).reason instanceof Error ? (failures[0] as PromiseRejectedResult).reason.message : "Listings are unavailable right now.");
         // The public feed does not include photos; hydrate only its visible cards from the public detail endpoint.
         if (feedResult.status === "fulfilled") {
-          const details = await Promise.all((feedResult.value.listings ?? []).map((listing) => getCardDetails(listing, session.access_token)));
+          const details = await Promise.all((feedResult.value.listings ?? []).map(hydrateCard));
           if (active) {
             setNewListings(details);
             setSavedIds((current) => mergeSavedIds(current, details));
@@ -116,7 +134,7 @@ export function TenantHome({ firstName }: { firstName: string }) {
         }
         if (savedResult.status === "fulfilled") {
           const visibleSaved = (savedResult.value.saved ?? []).filter((item) => item.visible !== false);
-          const details = await Promise.all(visibleSaved.map((listing) => getCardDetails(listing, session.access_token)));
+          const details = await Promise.all(visibleSaved.map(hydrateCard));
           if (active) {
             setSavedListings(details);
             setSavedIds((current) => mergeSavedIds(current, details));

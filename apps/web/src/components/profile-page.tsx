@@ -37,7 +37,7 @@ function toProfileCard(listing: OwnerListing): MainCardListing {
     size_value: listing.numeric.size_value,
     numeric: listing.numeric,
     rent_amount: listing.rent_amount,
-    point: { latitude: listing.point.lat, longitude: listing.point.lng },
+    ...(listing.point ? { point: { latitude: listing.point.lat, longitude: listing.point.lng } } : {}),
     photos: listing.photos,
     created_at: listing.created_at,
     status: listing.status,

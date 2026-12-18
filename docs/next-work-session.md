@@ -1,6 +1,6 @@
 # Next Work Session
 
-Updated: 2026-12-09
+Updated: 2026-12-18
 
 ## Current working baseline
 
@@ -69,19 +69,27 @@ Then inspect the match API response and UI state to classify the missing match h
 
 - Consider allowing landlords to jump between listing steps after reliable autosave exists. Until then, keep the flow chronological so users cannot bypass required fields or leave required data unsaved.
 
-## Next Rentra session — when the user logs in again
+## Tomorrow's checklist — latest user priorities
 
-The user may not work on Rentra tomorrow. Resume this checklist the next time they return; do not treat it as a scheduled session.
+1. Add a property popup to the tenant Map page.
+2. Fix the landlord Listings page.
+3. Add horizontal scrolling to each Home page's listing rows.
+4. Improve skeleton/loading states across landlord pages, the Map page, and tenant pages.
+5. Improve horizontal scrollers throughout the app with clear arrows and See all actions where appropriate.
+6. Fix the Map search bar and filters.
+7. Fix tenant Home New Listings ordering so newer properties appear first.
+8. Add filters to Saved Listings.
+9. Work on notifications.
+10. Make final small tenant-side design tweaks and finish tenant V1 readiness.
+11. Build out Weekly Insights on landlord Home.
+12. Fix the Settings section.
+13. Create a landlord Matches page or add Matches to landlord Home.
+14. Create a landlord Notifications page.
+15. Make final small landlord-side design tweaks and finish landlord V1 readiness.
 
-1. Tweak the landlord enlistment page design against the supplied screenshots after the user reviews the current full-screen pass.
-2. Remove tenant-side placeholder data and prepare the tenant experience to use real database-backed listings and profile data.
-3. Apply the requested sidebar design tweaks.
-4. Work on listing ranking and the For You section, keeping matching/ranking behavior grounded in the existing backend contract.
-5. Work on notifications.
-6. Work on Saved listings.
-7. Work on the profile section.
+**Separate high-priority performance follow-up:** enlistment/publishing currently takes around 1–2 minutes. Measure the end-to-end delay and isolate photo uploads, API calls, database writes, and sequential steps before optimizing. See the latest entry below.
 
-Keep the user in control of local app testing: do not start the web dev server unless they ask.
+Keep the user in control of local app testing: do not start the web dev server or tests unless they ask.
 
 ## 2026-12-11: saved-action performance follow-up
 
@@ -98,18 +106,40 @@ Keep the user in control of local app testing: do not start the web dev server u
 - Finished the profile UI and backend wiring: own profile, edit profile, account settings, public landlord profile pages, landlord preferences/match statuses, and public property cards. The profile bio/avatar schema migration was applied to the connected Supabase project. The user still needs to review the app manually; no web server or tests were run during this handoff.
 - Fixed the profile edit Save button so it submits its form, fixed the public landlord profile Preferences switch, and restored green Match/red Conflict labels on profile preference cards.
 
-### Still open
+### Status at handoff
 
-- For You ranking: pending.
-- Landlord enlistment page: the user completed an audit; requested design tweaks and cleanup remain.
+- For You: backend match ordering is preserved (perfect first, ranked next), then other active feed listings fill remaining card slots; no Best Match/Match labels are shown. Awaiting manual review.
+- Landlord enlistment redesign: complete and approved; see the latest 2026-12-18 entry. The 1–2 minute listing/publish delay is a separate high-priority follow-up.
 - Notifications: not done.
 - Final tenant and app cleanup and V1 readiness review remain.
 
-### Next session priority
+### Earlier priorities (superseded)
 
-1. **Map page — top priority.** Review the current map preview and plan/implement the real-data behavior without disturbing it before then.
-2. Tweak and clean up the landlord enlistment page using the user's audit.
-3. Clean up the tenant experience overall.
-4. Continue general cleanup, resolve the remaining For You ranking and notifications work, then review V1 readiness.
+The checklist above is the current next-session plan and supersedes the earlier ordering in this handoff.
 
 Keep the user in control of app review. Do not start npm, the web dev server, or tests unless the user asks.
+
+### 2026-12-15 Map implementation
+
+- `/map` now loads all pages of the public active-listings feed, shows exact-point markers and matching `MainCard` results, fits the map around current search results, and loads full listing detail when a pin is selected. Signed-in users can save/unsave from the sidebar card.
+- Map cards hydrate full detail in the background with four concurrent requests so real photos load automatically instead of waiting for pin selection; shimmer replaces the static fallback while photo data is loading.
+- Replaced the landlord enlistment Google Maps picker with Leaflet/OpenStreetMap. Its current location autocomplete uses debounced Photon suggestions restricted to Nepal; only selecting a suggestion or clicking the map sets the pin. A map click reverse-geocodes the saved locality through Nominatim. Google Maps browser/backend keys and Google geocoding code/config were removed.
+- Existing listing-detail OpenStreetMap embed and saved locality labels remain intact. Listings without a saved label now show their exact coordinates rather than being geocoded on detail reads.
+- OSM attribution is visible. Nominatim reverse lookups use browser-side 1.1-second spacing. Photon autocomplete is independently throttled to one request per second and restricted to low-volume use; its public demo endpoint has no availability guarantee, so add shared caching or use a hosted/self-hosted geocoder before wider traffic. The public OSM tile service is also subject to its usage policy.
+- No development server or tests were run at the user's request. User should manually review Map and enlistment flows.
+- **Still needs visual review/polish:** the Map page is not finished; the current sidebar skeletons need design refinement. The user asked to save this for later.
+
+## 2026-12-18: landlord enlistment review progress
+
+### Complete and approved by the user
+
+- The “Let’s Find You a Great Guest” cover is centered, uses a Start action, and is not counted as an enlistment step.
+- The property-type page is centered against its heading; its three choices keep a blue selection stroke without a tick.
+- The listing-title page uses the same title position as the other steps, with a left-aligned title field and smaller placeholder text.
+
+That initial audit list was superseded by the user's later review. The user has now confirmed the full enlistment redesign is done. The remaining listing-time delay is tracked separately below.
+
+## 2026-12-18: enlistment flow completion and performance follow-up
+- The user reviewed the landlord enlistment redesign and confirmed the flow is complete. Treat the design work as done unless the user reports a specific visual issue.
+- **High priority:** a landlord enlistment/publish takes around 1–2 minutes. Measure the full user-perceived duration, then break it down by photo upload, API requests, database writes, and sequential work. Identify and fix the dominant delay; keep the flow responsive and show useful progress while it runs.
+- Landlord Home's Active Listings and Your Listings each show up to 10 cards in a horizontal scroller; sections with more than 10 show a See all link to `/landlord/listings`.

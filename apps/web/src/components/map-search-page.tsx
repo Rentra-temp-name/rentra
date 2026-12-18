@@ -2,321 +2,356 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MainCard, type MainCardListing } from "@/components/main-card";
+import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import "leaflet/dist/leaflet.css";
 
-const placeholderListings: MainCardListing[] = [
-  { id: "map-preview-1", title: "Semi-Furnished Apartment", location_label: "Budhanilkantha, Kathmandu", bedrooms: 1, bathrooms_total: 1, size_value: 5000, rent_amount: "70000", created_at: "2026-11-18T06:00:00.000Z", photos: [{ original_url: "/rentra-cards/d17d3.png", thumb_url: "/rentra-cards/d17d3.png" }], point: { latitude: 27.735, longitude: 85.33 }, is_preview: true },
-  { id: "map-preview-2", title: "Sunny Apartment with Balcony", location_label: "Lazimpat, Kathmandu", bedrooms: 2, bathrooms_total: 1, size_value: 980, rent_amount: "55000", created_at: "2026-11-19T06:00:00.000Z", photos: [{ original_url: "/rentra-cards/d17d3.png", thumb_url: "/rentra-cards/d17d3.png" }], point: { latitude: 27.721, longitude: 85.315 }, is_preview: true },
-  { id: "map-preview-3", title: "Modern Family Home", location_label: "Maharajgunj, Kathmandu", bedrooms: 3, bathrooms_total: 2, size_value: 1450, rent_amount: "95000", created_at: "2026-11-17T06:00:00.000Z", photos: [{ original_url: "/rentra-cards/d17d3.png", thumb_url: "/rentra-cards/d17d3.png" }], point: { latitude: 27.748, longitude: 85.337 }, is_preview: true },
-  { id: "map-preview-4", title: "Quiet City Studio", location_label: "Boudha, Kathmandu", bedrooms: 1, bathrooms_total: 1, size_value: 620, rent_amount: "38000", created_at: "2026-11-15T06:00:00.000Z", photos: [{ original_url: "/rentra-cards/d17d3.png", thumb_url: "/rentra-cards/d17d3.png" }], point: { latitude: 27.721, longitude: 85.361 }, is_preview: true },
-  { id: "map-preview-5", title: "Spacious Apartment", location_label: "Sanepa, Lalitpur", bedrooms: 2, bathrooms_total: 2, size_value: 1120, rent_amount: "68000", created_at: "2026-11-14T06:00:00.000Z", photos: [{ original_url: "/rentra-cards/d17d3.png", thumb_url: "/rentra-cards/d17d3.png" }], point: { latitude: 27.681, longitude: 85.313 }, is_preview: true },
-];
+type MapListing = MainCardListing & {
+  point: { latitude: number; longitude: number };
+  display_name?: string | null;
+  location_label?: string | null;
+  numeric?: Record<string, string>;
+};
+type ListingPage = { listings: MapListing[]; next_cursor: string | null };
+type SavedPage = { saved: { id: string; visible: boolean }[]; next_cursor?: string | null };
+type ListingDetails = MapListing & { photos?: { original_url?: string; thumb_url?: string | null }[] };
 
-const markerPositions = [
-  { x: 551, y: 392 },
-  { x: 646, y: 364 },
-  { x: 504, y: 275 },
-  { x: 529, y: 333 },
-  { x: 633, y: 255 },
-];
+const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "");
 
-type GooglePoint = { lat: number; lng: number };
-type GoogleMapInstance = object;
-type GoogleAdvancedMarker = HTMLElement & {
-  map: GoogleMapInstance | null;
-};
-type GoogleMarkerEntry = { marker: GoogleAdvancedMarker; image: HTMLImageElement };
-type GoogleMapLibrary = { Map: new (element: HTMLElement, options: Record<string, unknown>) => GoogleMapInstance };
-type GoogleMarkerLibrary = {
-  AdvancedMarkerElement: new (options: {
-    map: GoogleMapInstance;
-    position: GooglePoint;
-    title: string;
-    anchorLeft: string;
-    anchorTop: string;
-    gmpClickable: boolean;
-  }) => GoogleAdvancedMarker;
-};
-type GoogleMapsNamespace = {
-  maps: {
-    Map?: GoogleMapLibrary["Map"];
-    marker?: { AdvancedMarkerElement?: GoogleMarkerLibrary["AdvancedMarkerElement"] };
-  };
-};
-type GoogleWindow = Window & {
-  google?: GoogleMapsNamespace;
-  gm_authFailure?: () => void;
-  rentraGoogleMapsReady?: () => void;
-};
+async function loadAllPublicListings(): Promise<MapListing[]> {
+  if (!apiBase) throw new Error("Property search is not connected yet.");
+  const listings: MapListing[] = [];
+  let cursor: string | null = null;
+  do {
+    const params = new URLSearchParams({ page_size: "50" });
+    if (cursor) params.set("cursor", cursor);
+    const response = await fetch(`${apiBase}/listings?${params}`, { cache: "no-store" });
+    if (!response.ok) throw new Error(response.status === 503 ? "Properties are temporarily unavailable." : "Could not load properties.");
+    const page = (await response.json()) as ListingPage;
+    listings.push(...page.listings);
+    cursor = page.next_cursor;
+  } while (cursor);
+  return listings;
+}
 
-function GoogleMapCanvas({
-  apiKey,
+async function loadSavedIds(token: string): Promise<Set<string>> {
+  if (!apiBase) return new Set();
+  const ids = new Set<string>();
+  let cursor: string | null = null;
+  do {
+    const params = new URLSearchParams({ page_size: "50" });
+    if (cursor) params.set("cursor", cursor);
+    const response = await fetch(`${apiBase}/me/saved?${params}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+    });
+    if (!response.ok) break;
+    const page = (await response.json()) as SavedPage;
+    page.saved.forEach((item) => { if (item.visible) ids.add(item.id); });
+    cursor = page.next_cursor ?? null;
+  } while (cursor);
+  return ids;
+}
+
+function LeafletMap({
   listings,
   selectedId,
   hoveredId,
   onSelect,
   onHover,
 }: {
-  apiKey: string;
-  listings: MainCardListing[];
+  listings: MapListing[];
   selectedId: string | null;
   hoveredId: string | null;
   onSelect: (id: string) => void;
   onHover: (id: string | null) => void;
 }) {
   const canvasRef = useRef<HTMLDivElement>(null);
-  const mapInstance = useRef<GoogleMapInstance | null>(null);
-  const markerConstructor = useRef<GoogleMarkerLibrary["AdvancedMarkerElement"] | null>(null);
-  const markers = useRef(new Map<string, GoogleMarkerEntry>());
-  const [scriptReady, setScriptReady] = useState(false);
+  const mapRef = useRef<import("leaflet").Map | null>(null);
+  const layerRef = useRef<import("leaflet").LayerGroup | null>(null);
+  const markersRef = useRef(new Map<string, import("leaflet").Marker>());
   const [mapReady, setMapReady] = useState(false);
-  const [mapError, setMapError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!scriptReady || !canvasRef.current) return;
-    const google = (window as GoogleWindow).google;
-    if (!google?.maps?.Map || !google.maps.marker?.AdvancedMarkerElement) {
-      const message = "Google's Maps and Advanced Marker libraries were not available after the API-ready callback.";
-      console.error(`[Rentra map] ${message}`);
-      setMapError(message);
-      return;
-    }
-    const mapsApi = google.maps;
-    let cancelled = false;
-
-    async function initialize() {
-      try {
-        if (cancelled || !canvasRef.current || !mapsApi.Map || !mapsApi.marker?.AdvancedMarkerElement) return;
-        markerConstructor.current = mapsApi.marker.AdvancedMarkerElement;
-        mapInstance.current = new mapsApi.Map(canvasRef.current, {
-          center: { lat: 27.7172, lng: 85.324 },
-          zoom: 11,
-          mapId: "DEMO_MAP_ID",
-          mapTypeControl: false,
-          streetViewControl: false,
-          fullscreenControl: false,
-          zoomControl: true,
-          clickableIcons: false,
-        });
-        setMapReady(true);
-      } catch (error) {
-        if (!cancelled) {
-          const message = error instanceof Error ? error.message : String(error);
-          console.error("[Rentra map] Google Maps initialization failed:", error);
-          setMapError(message);
-        }
-      }
-    }
-
-    void initialize();
-    return () => { cancelled = true; };
-  }, [scriptReady]);
-
-  useEffect(() => {
-    if (!mapReady || !mapInstance.current || !markerConstructor.current) return;
-    const activeMap = mapInstance.current;
-    const AdvancedMarkerElement = markerConstructor.current;
-    const visibleIds = new Set(listings.map((listing) => listing.id));
-
-    for (const [id, entry] of markers.current) {
-      if (!visibleIds.has(id)) {
-        entry.marker.map = null;
-        markers.current.delete(id);
-      }
-    }
-
-    for (const listing of listings) {
-      const point = listing.point;
-      if (!point) continue;
-      const size = selectedId === listing.id ? 59 : hoveredId === listing.id ? 55 : 51;
-      const existingEntry = markers.current.get(listing.id);
-      if (existingEntry) {
-        existingEntry.image.style.width = `${size}px`;
-        existingEntry.image.style.height = `${size}px`;
-        continue;
-      }
-
-      const image = document.createElement("img");
-      image.src = "/maps/house-pin.svg";
-      image.alt = "";
-      image.draggable = false;
-      image.style.width = `${size}px`;
-      image.style.height = `${size}px`;
-      image.style.display = "block";
-      image.style.cursor = "pointer";
-      image.style.transition = "width 160ms ease, height 160ms ease";
-
-      const marker = new AdvancedMarkerElement({
-        map: activeMap,
-        position: { lat: point.latitude, lng: point.longitude },
-        title: listing.title,
-        anchorLeft: "-50%",
-        anchorTop: "-50%",
-        gmpClickable: true,
-      });
-      marker.append(image);
-      marker.addEventListener("gmp-click", () => onSelect(listing.id));
-      image.addEventListener("pointerenter", () => onHover(listing.id));
-      image.addEventListener("pointerleave", () => onHover(null));
-      markers.current.set(listing.id, { marker, image });
-    }
-  }, [mapReady, listings, selectedId, hoveredId, onSelect, onHover]);
-
-  useEffect(() => {
-    const browserWindow = window as GoogleWindow;
-    let script = document.querySelector<HTMLScriptElement>("script[data-rentra-google-maps]");
-    let createdScript = false;
-    const ready = () => setScriptReady(true);
-    browserWindow.rentraGoogleMapsReady = ready;
-    const previousAuthFailure = browserWindow.gm_authFailure;
-    browserWindow.gm_authFailure = () => {
-      const message = "Google rejected the Maps API key or its restrictions. See the browser console for Google's authorization error.";
-      console.error(`[Rentra map] ${message}`);
-      setMapError(message);
-    };
-    if (browserWindow.google?.maps?.Map && browserWindow.google.maps.marker?.AdvancedMarkerElement) {
-      ready();
-    } else if (!script) {
-      script = document.createElement("script");
-      script.dataset.rentraGoogleMaps = "true";
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&callback=rentraGoogleMapsReady&libraries=maps,marker&v=weekly`;
-      script.async = true;
-      script.defer = true;
-      script.onerror = () => {
-        const message = "The Google Maps JavaScript API script request failed.";
-        console.error(`[Rentra map] ${message}`);
-        setMapError(message);
-      };
-      document.head.appendChild(script);
-      createdScript = true;
-    } else {
-      script.addEventListener("load", ready, { once: true });
-    }
+    const element = canvasRef.current;
+    if (!element) return;
+    let disposed = false;
+    let map: import("leaflet").Map | null = null;
+    void import("leaflet").then((leaflet) => {
+      if (disposed || !canvasRef.current) return;
+      map = leaflet.map(canvasRef.current, { center: [27.7172, 85.324], zoom: 11, scrollWheelZoom: true });
+      leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+        keepBuffer: 2,
+      }).addTo(map);
+      mapRef.current = map;
+      layerRef.current = leaflet.layerGroup().addTo(map);
+      setMapReady(true);
+      requestAnimationFrame(() => map?.invalidateSize());
+    });
     return () => {
-      if (browserWindow.rentraGoogleMapsReady === ready) delete browserWindow.rentraGoogleMapsReady;
-      browserWindow.gm_authFailure = previousAuthFailure;
-      if (!createdScript) script?.removeEventListener("load", ready);
+      disposed = true;
+      markersRef.current.clear();
+      layerRef.current?.clearLayers();
+      layerRef.current = null;
+      mapRef.current?.remove();
+      mapRef.current = null;
+      setMapReady(false);
     };
-  }, [apiKey]);
-
-  useEffect(() => () => {
-    for (const { marker } of markers.current.values()) marker.map = null;
-    markers.current.clear();
-    mapInstance.current = null;
   }, []);
 
+  useEffect(() => {
+    const layer = layerRef.current;
+    if (!layer || !mapReady) return;
+    let cancelled = false;
+    void import("leaflet").then((leaflet) => {
+      if (cancelled || !layerRef.current) return;
+      layer.clearLayers();
+      markersRef.current.clear();
+      for (const listing of listings) {
+        if (!listing.point) continue;
+        const marker = leaflet.marker([listing.point.latitude, listing.point.longitude], {
+          icon: leaflet.divIcon({
+            className: "map-search-leaflet-pin",
+            html: '<img src="/maps/house-pin.svg" alt="">',
+            iconSize: [51, 51],
+            iconAnchor: [25, 44],
+          }),
+          title: listing.title,
+          keyboard: true,
+        }).addTo(layer);
+        marker.on("click", () => onSelect(listing.id));
+        marker.on("mouseover", () => onHover(listing.id));
+        marker.on("mouseout", () => onHover(null));
+        markersRef.current.set(listing.id, marker);
+      }
+      const points = listings
+        .filter((listing) => Number.isFinite(listing.point?.latitude) && Number.isFinite(listing.point?.longitude))
+        .map((listing) => [listing.point.latitude, listing.point.longitude] as [number, number]);
+      if (points.length) mapRef.current?.fitBounds(leaflet.latLngBounds(points), { padding: [36, 36], maxZoom: 12 });
+    });
+    return () => { cancelled = true; };
+  }, [listings, onSelect, onHover, mapReady]);
+
+  useEffect(() => {
+    for (const [id, marker] of markersRef.current) {
+      const element = marker.getElement();
+      element?.classList.toggle("is-selected", id === selectedId);
+      element?.classList.toggle("is-hovered", id === hoveredId && id !== selectedId);
+      if (id === selectedId) marker.setZIndexOffset(1000);
+      else marker.setZIndexOffset(0);
+    }
+  }, [selectedId, hoveredId, listings]);
+
+  return <div ref={canvasRef} className="map-search-leaflet-map" aria-label="OpenStreetMap with published property pins" />;
+}
+
+function MapCardSkeleton() {
   return (
-    <>
-      <div ref={canvasRef} className="map-search-google-canvas" aria-label="Google Map with property pins" />
-      {mapError ? <div className="map-search-map-notice" role="status">Google Maps could not load: {mapError}</div> : null}
-      {!scriptReady && !mapError ? <div className="map-search-map-notice" role="status">Loading Google Maps…</div> : null}
-    </>
+    <div className="map-search-card-skeleton" aria-hidden="true">
+      <div className="map-search-card-skeleton__photo map-search-skeleton-piece" />
+      <div className="map-search-card-skeleton__body">
+        <div className="map-search-skeleton-piece map-search-skeleton-piece--title" />
+        <div className="map-search-skeleton-piece map-search-skeleton-piece--location" />
+        <div className="map-search-skeleton-piece map-search-skeleton-piece--specs" />
+        <div className="map-search-skeleton-piece map-search-skeleton-piece--price" />
+        <div className="map-search-skeleton-piece map-search-skeleton-piece--status" />
+      </div>
+    </div>
   );
 }
 
 export function MapSearchPage() {
   const [query, setQuery] = useState("");
+  const [listings, setListings] = useState<MapListing[]>([]);
+  const [detailsById, setDetailsById] = useState<Record<string, ListingDetails>>({});
+  const [detailFailures, setDetailFailures] = useState<Set<string>>(new Set());
+  const detailRequestsRef = useRef(new Map<string, Promise<ListingDetails>>());
   const [savedIds, setSavedIds] = useState<Set<string>>(new Set());
+  const [savingIds, setSavingIds] = useState<Set<string>>(new Set());
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const mapRef = useRef<HTMLDivElement>(null);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [saveError, setSaveError] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
-  const cardRefs = useRef(new Map<string, HTMLElement>());
-  const [mapScale, setMapScale] = useState(1);
-  const [hasHydrated, setHasHydrated] = useState(false);
 
-  useEffect(() => setHasHydrated(true), []);
+  const loadListingDetails = useCallback((listingId: string) => {
+    const existing = detailRequestsRef.current.get(listingId);
+    if (existing) return existing;
+    const request = fetch(`${apiBase}/listings/${encodeURIComponent(listingId)}`, { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Could not load this property.");
+        return await response.json() as ListingDetails;
+      });
+    detailRequestsRef.current.set(listingId, request);
+    void request.catch(() => detailRequestsRef.current.delete(listingId));
+    return request;
+  }, []);
 
   useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    const observer = new ResizeObserver(([entry]) => setMapScale(entry.contentRect.width / 823));
-    observer.observe(map);
-    return () => observer.disconnect();
+    let active = true;
+    void (async () => {
+      try {
+        let token: string | null = null;
+        try {
+          const supabase = createSupabaseBrowserClient();
+          const { data: { session } } = await supabase.auth.getSession();
+          token = session?.access_token ?? null;
+        } catch {
+          // Map browsing remains public when signed out.
+        }
+        const publicListings = await loadAllPublicListings();
+        const saved = token ? await loadSavedIds(token) : new Set<string>();
+        if (!active) return;
+        setAccessToken(token);
+        setListings(publicListings);
+        setSavedIds(saved);
+      } catch (caught) {
+        if (active) setError(caught instanceof Error ? caught.message : "Could not load map properties.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => { active = false; };
   }, []);
+
+  // Public listing summaries intentionally stay small; hydrate card photos/details in the
+  // background so map cards show their real images without waiting for a pin click.
+  useEffect(() => {
+    if (!apiBase || !listings.length) return;
+    let active = true;
+    let nextIndex = 0;
+    const workers = Array.from({ length: Math.min(4, listings.length) }, async () => {
+      while (active) {
+        const listing = listings[nextIndex++];
+        if (!listing) return;
+        try {
+          const details = await loadListingDetails(listing.id);
+          if (active) setDetailsById((current) => current[listing.id] ? current : { ...current, [listing.id]: details });
+          if (active) setDetailFailures((current) => { const next = new Set(current); next.delete(listing.id); return next; });
+        } catch {
+          // A failed detail read leaves the public summary available in its card.
+          if (active) setDetailFailures((current) => new Set(current).add(listing.id));
+        }
+      }
+    });
+    void Promise.all(workers);
+    return () => { active = false; };
+  }, [listings, loadListingDetails]);
 
   const visibleListings = useMemo(() => {
     const normalized = query.trim().toLowerCase();
-    if (!normalized) return placeholderListings;
-    return placeholderListings.filter((listing) => `${listing.title} ${listing.location_label}`.toLowerCase().includes(normalized));
-  }, [query]);
+    if (!normalized) return listings;
+    return listings.filter((listing) => `${listing.title} ${listing.location_label ?? ""} ${listing.rent_amount ?? ""}`.toLowerCase().includes(normalized));
+  }, [listings, query]);
   const displayedListings = selectedId && visibleListings.some((listing) => listing.id === selectedId)
     ? visibleListings.filter((listing) => listing.id === selectedId)
     : visibleListings;
-  const browserMapsKey = hasHydrated ? process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY : undefined;
+
+  useEffect(() => {
+    if (selectedId && !visibleListings.some((listing) => listing.id === selectedId)) setSelectedId(null);
+  }, [selectedId, visibleListings]);
+
+  useEffect(() => {
+    if (!selectedId || !apiBase || detailsById[selectedId]) return;
+    let active = true;
+    void loadListingDetails(selectedId)
+      .then((details) => {
+        if (!active) return;
+        setDetailsById((current) => ({ ...current, [selectedId]: details }));
+        setDetailFailures((current) => { const next = new Set(current); next.delete(selectedId); return next; });
+      })
+      .catch((caught: unknown) => {
+        if (!active) return;
+        setDetailFailures((current) => new Set(current).add(selectedId));
+        setError(caught instanceof Error ? caught.message : "Could not load this property.");
+      });
+    return () => { active = false; };
+  }, [selectedId, detailsById, loadListingDetails]);
 
   const selectListing = useCallback((id: string) => {
     setSelectedId((current) => current === id ? null : id);
     listRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
   const setMapHover = useCallback((id: string | null) => setHoveredId(id), []);
-  const clearMapHover = useCallback(() => setHoveredId(null), []);
+
+  async function toggleSaved(listing: MapListing) {
+    if (!accessToken || !apiBase || savingIds.has(listing.id)) return;
+    const wasSaved = savedIds.has(listing.id);
+    setSaveError("");
+    setSavingIds((current) => new Set(current).add(listing.id));
+    setSavedIds((current) => {
+      const next = new Set(current);
+      if (wasSaved) next.delete(listing.id);
+      else next.add(listing.id);
+      return next;
+    });
+    try {
+      const response = await fetch(`${apiBase}/listings/${encodeURIComponent(listing.id)}/save`, {
+        method: wasSaved ? "DELETE" : "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!response.ok) throw new Error("Could not update saved listings. Please try again.");
+    } catch (caught) {
+      setSavedIds((current) => {
+        const next = new Set(current);
+        if (wasSaved) next.add(listing.id);
+        else next.delete(listing.id);
+        return next;
+      });
+      setSaveError(caught instanceof Error ? caught.message : "Could not update saved listings.");
+    } finally {
+      setSavingIds((current) => {
+        const next = new Set(current);
+        next.delete(listing.id);
+        return next;
+      });
+    }
+  }
+
+  function mapCardListing(listing: MapListing): MainCardListing {
+    const details = detailsById[listing.id];
+    return details ? {
+      ...listing,
+      ...details,
+      bedrooms: details.numeric?.bedrooms ?? listing.bedrooms,
+      bathrooms_total: details.numeric?.bathrooms_total ?? listing.bathrooms_total,
+      size_value: details.numeric?.size_value ?? listing.size_value,
+    } : listing;
+  }
 
   return (
     <section className="map-search-page" aria-label="Map search">
       <form className="map-search-field" role="search" onSubmit={(event) => event.preventDefault()}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg>
-        <input aria-label="Search properties" type="search" placeholder="Search" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <input aria-label="Search properties" type="search" placeholder="Search properties by title, area, or rent" value={query} onChange={(event) => setQuery(event.target.value)} />
       </form>
 
+      {saveError ? <p className="map-search-error" role="alert">{saveError}</p> : null}
+      {error ? <p className="map-search-error" role="alert">{error}</p> : null}
       <div className="map-search-workspace">
-        <div className="map-search-map" ref={mapRef} role="region" aria-label="Kathmandu property map">
-          {browserMapsKey ? (
-            <GoogleMapCanvas
-              apiKey={browserMapsKey}
-              listings={visibleListings}
-              selectedId={selectedId}
-              hoveredId={hoveredId}
-              onSelect={selectListing}
-              onHover={setMapHover}
-            />
-          ) : (
-            <>
-              <div className="map-search-scene" style={{ transform: `scale(${mapScale})` }}>
-                <img className="map-search-raster" src="/maps/kathmandu-placeholder.png" alt="Map of Kathmandu and the surrounding valley" draggable={false} />
-                {visibleListings.map((listing) => {
-                  const originalIndex = placeholderListings.findIndex((item) => item.id === listing.id);
-                  const marker = markerPositions[originalIndex];
-                  return (
-                    <button
-                      key={listing.id}
-                      type="button"
-                      className={`map-search-pin${selectedId === listing.id ? " is-selected" : ""}${hoveredId === listing.id ? " is-hovered" : ""}`}
-                      style={{ left: marker.x, top: marker.y }}
-                      aria-label={`Show ${listing.title}`}
-                      aria-pressed={selectedId === listing.id}
-                      onClick={() => selectListing(listing.id)}
-                      onMouseEnter={() => setHoveredId(listing.id)}
-                      onMouseLeave={clearMapHover}
-                    >
-                      <img src="/maps/house-pin.svg" alt="" />
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="map-search-map-notice" role="status">Add NEXT_PUBLIC_GOOGLE_MAPS_API_KEY to load live Google Maps.</div>
-            </>
-          )}
+        <div className="map-search-map" role="region" aria-label="Kathmandu property map">
+          <LeafletMap listings={visibleListings} selectedId={selectedId} hoveredId={hoveredId} onSelect={selectListing} onHover={setMapHover} />
+          {loading ? <div className="map-search-map-notice" role="status">Loading listed properties…</div> : null}
+          {!loading && !visibleListings.length ? <div className="map-search-map-notice" role="status">No listed properties found.</div> : null}
         </div>
 
-        <div className="map-search-list" ref={listRef} aria-label="Property listings">
-          {displayedListings.length ? displayedListings.map((listing) => (
+        <div className="map-search-list" ref={listRef} aria-label={`Property listings (${visibleListings.length})`} aria-busy={loading}>
+          {loading ? Array.from({ length: 3 }, (_, index) => <MapCardSkeleton key={index} />) : displayedListings.length ? displayedListings.map((listing) => (
             <div
-              className={`map-search-listing${selectedId === listing.id ? " is-selected" : ""}`}
+              className={`map-search-listing${selectedId === listing.id ? " is-selected" : ""}${detailsById[listing.id] || detailFailures.has(listing.id) ? "" : " is-loading-details"}`}
               key={listing.id}
-              ref={(element) => { if (element) cardRefs.current.set(listing.id, element); else cardRefs.current.delete(listing.id); }}
               onMouseEnter={() => setHoveredId(listing.id)}
               onMouseLeave={() => setHoveredId(null)}
             >
               <MainCard
-                listing={listing}
+                listing={mapCardListing(listing)}
                 saved={savedIds.has(listing.id)}
-                saving={false}
-                onToggleSaved={() => setSavedIds((current) => {
-                  const next = new Set(current);
-                  if (next.has(listing.id)) next.delete(listing.id);
-                  else next.add(listing.id);
-                  return next;
-                })}
+                saving={savingIds.has(listing.id)}
+                onToggleSaved={() => void toggleSaved(listing)}
+                showBookmark={Boolean(accessToken)}
               />
             </div>
           )) : <p className="map-search-empty">No matching properties.</p>}

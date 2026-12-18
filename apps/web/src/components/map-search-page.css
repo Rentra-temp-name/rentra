@@ -66,12 +66,19 @@
   isolation: isolate;
 }
 
-.map-search-google-canvas {
+.map-search-leaflet-map {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
 }
+
+.map-search-leaflet-map .leaflet-control-attribution { font-size: 10px; }
+.map-search-leaflet-pin { border: 0; background: transparent; }
+.map-search-leaflet-pin img { display: block; width: 51px; height: 51px; transform-origin: 50% 82%; transition: transform 160ms ease; }
+.map-search-leaflet-pin.is-selected { z-index: 1000 !important; }
+.map-search-leaflet-pin.is-selected img { transform: scale(1.16); }
+.map-search-leaflet-pin.is-hovered:not(.is-selected) img { transform: scale(1.08); }
 
 .map-search-map-notice {
   position: absolute;
@@ -87,67 +94,7 @@
   box-shadow: 0 1px 4px rgb(0 0 0 / 12%);
 }
 
-.map-search-scene {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 1256px;
-  height: 727px;
-  transform-origin: top left;
-  user-select: none;
-}
-
-.map-search-raster {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 1256px;
-  height: 727px;
-  max-width: none;
-  object-fit: cover;
-  pointer-events: none;
-}
-
-.map-search-pin {
-  position: absolute;
-  z-index: 1;
-  display: grid;
-  width: 51px;
-  height: 51px;
-  padding: 0;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  cursor: pointer;
-  transform: translate(-50%, -50%);
-  transition: scale 160ms ease;
-}
-
-.map-search-pin img {
-  display: block;
-  width: 51px;
-  height: 51px;
-}
-
-.map-search-pin:hover,
-.map-search-pin:focus-visible {
-  scale: 1.08;
-}
-
-.map-search-pin.is-selected {
-  scale: 1.16;
-}
-
-.map-search-pin.is-hovered:not(.is-selected) {
-  scale: 1.08;
-}
-
-.map-search-pin:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-
+.map-search-error { margin: 16px 0 -40px; color: #b54740; font: 400 14px/1.4 var(--font-ui, "IBM Plex Sans", sans-serif); }
 .map-search-list {
   display: flex;
   min-height: 0;
@@ -176,6 +123,59 @@
   transition: filter 160ms ease;
 }
 
+.map-search-card-skeleton {
+  flex: 0 0 auto;
+  overflow: hidden;
+  width: 100%;
+  border-radius: 30px;
+  background: #fafafa;
+  box-shadow: 0 2px 7.5px rgb(104 104 104 / 8%);
+}
+
+.map-search-card-skeleton__photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+.map-search-card-skeleton__body {
+  display: flex;
+  min-height: 192px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 13px;
+  padding: 20px;
+}
+
+.map-search-skeleton-piece {
+  border-radius: 8px;
+  background: linear-gradient(100deg, #e9ebe8 20%, #f4f5f3 42%, #e9ebe8 64%);
+  background-size: 220% 100%;
+  animation: map-card-photo-loading 1.2s ease-in-out infinite;
+}
+
+.map-search-skeleton-piece--title { width: 66%; height: 18px; }
+.map-search-skeleton-piece--location { width: 44%; height: 14px; }
+.map-search-skeleton-piece--specs { width: 58%; height: 14px; margin-top: 3px; }
+.map-search-skeleton-piece--price { width: 34%; height: 17px; margin-top: 4px; }
+.map-search-skeleton-piece--status { width: 50%; height: 13px; }
+
+.map-search-listing.is-loading-details .tenant-listing-photo img {
+  opacity: 0;
+}
+
+.map-search-listing.is-loading-details .tenant-listing-photo::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, #e9ebe8 20%, #f4f5f3 42%, #e9ebe8 64%);
+  background-size: 220% 100%;
+  animation: map-card-photo-loading 1.2s ease-in-out infinite;
+  content: "";
+}
+
+@keyframes map-card-photo-loading {
+  to { background-position-x: -220%; }
+}
+
 .map-search-empty {
   margin: 0;
   padding: 24px 4px;
@@ -193,12 +193,6 @@
 @media (max-width: 760px) {
   .map-search-page {
     margin: 0;
-  }
-
-  .map-search-field {
-    height: 56px;
-    border-radius: 20px;
-    padding-inline: 18px;
   }
 
   .map-search-workspace {
@@ -221,9 +215,16 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .map-search-pin,
-  .map-search-list {
+  .map-search-list,
+  .map-search-skeleton-piece,
+  .map-search-listing.is-loading-details .tenant-listing-photo::after {
     scroll-behavior: auto;
     transition: none;
+    animation: none;
   }
 }
+  .map-search-field {
+    height: 56px;
+    border-radius: 20px;
+    padding-inline: 18px;
+  }

@@ -27,7 +27,7 @@ Use the same page composition for every listing. The structure and placement sta
 2. **Description:** use the exact existing Figma detail styling. Always render Bedrooms, Bathrooms, Kitchens, Total floors, Size (sq ft), and Balconies first, including a visible `0` when not supplied. The remaining property facts are optional and render only when submitted.
 3. **Amenities:** use the same styling and expansion behavior. This section is optional from the landlord's point of view: render only selected/submitted amenities and any Extras text; never fill unselected values with invented content.
 4. **Preferences:** use the same styling and expansion behavior. Render the landlord's submitted tenant preferences/rules. Tenants already save requirements on their profile for matching; future detail match labels must come from backend results. Future landlord behavior: default tenant rules come from the landlord profile. During listing creation, show a “Confirm your preferences” step prefilled from those defaults; allow edits, then offer **Save for this listing** (temporary override) or **Save as profile default** (updates the saved landlord defaults). The landlord default/save flow is a future feature, not an implemented API contract yet.
-5. **Location:** align the heading with the other section headings. Center a wide map/locality row beneath it: an 800×476 proportional OpenStreetMap embed with the listing point marker, and the API-resolved locality text beside it. On narrow screens stack the locality below the map. The detail API resolves the compact locality label through Google Geocoding using the backend-only `google_maps_key`; if the key/API is unavailable the page falls back to coordinates. The API caches lookup results in-process. Keep the key restricted and rotate it before launch per the security follow-up.
+5. **Location:** align the heading with the other section headings. Center a wide map/locality row beneath it: an 800×476 proportional OpenStreetMap embed with the listing point marker, and the saved locality text beside it. On narrow screens stack the locality below the map. New location labels are captured in the landlord pin picker using a selected Photon autocomplete suggestion or a Nominatim reverse lookup after a pin click. The public listing API does not perform bulk reverse geocoding; when no label was saved it falls back to coordinates.
 6. **Neighborhood:** currently commented out in the detail component. The user will work on it later; do not show the Figma's sample school/hospital/cafe counts as real nearby data.
 7. **Contact CTA:** center the “Looks Good?” heading. The bottom Call/Message controls use the same section 1 Primary/Secondary buttons, sizing, and background-only width animation.
 
@@ -73,7 +73,7 @@ Approved fields and behaviors:
 
 ## Preferences
 
-Show the submitted listing preferences. Tenant type is a multi-select; All allowed is exclusive, and Family means married couples only. Profile defaults and the landlord's “Confirm your preferences” save choices are planned future behavior as recorded above; they are not yet hooked up.
+Show the submitted listing preferences. Tenant type is a multi-select; All allowed is exclusive, and Family means married couples only. The landlord enlistment flow preloads profile preference defaults and keeps listing edits scoped to that listing. Tenant-facing detail and landlord profile views render their respective saved preferences; match labels come from backend-provided statuses.
 
 - Tenant type — Bachelors, Family, All allowed.
 - Pets — Yes, No.
